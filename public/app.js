@@ -33,11 +33,47 @@ function resetPrivate(clear=false){
  for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();document.body.classList.remove('exam-mode');$('account-menu').replaceChildren();$('navigation').replaceChildren();landing();
  $('preview-content').replaceChildren();$('review-content').replaceChildren();$('preview-title').textContent='Question preview';$('confirmation-message').textContent='';$('confirmation-input').value='';$('toasts').replaceChildren();
 }
+<<<<<<< HEAD
 function broadcast(){try{localStorage.setItem('fd:auth-event',crypto.randomUUID())}catch{}}
 function accountMenu(){
  const name=S.profile?.full_name||'Student',avatar=S.profile?.avatar_url||'';let image='';
  try{const url=new URL(avatar);if(url.protocol==='https:'&&/(^|\.)googleusercontent\.com$/.test(url.hostname))image=`<img class="avatar" src="${e(url.href)}" alt="" referrerpolicy="no-referrer">`}catch{}
  $('account-menu').innerHTML=`<details class="profile-menu"><summary>${image||`<span class="avatar">${e(name.slice(0,1).toUpperCase())}</span>`}<span>${e(name.split(' ')[0])} ▾</span></summary><div class="profile-panel"><b>${e(name)}</b><small>${e(S.user.email)}</small>${btn('settings','Profile and settings')}${btn('logout','Logout')}</div></details>`;
+=======
+function setup(){
+ let draft={...paper};
+ app.innerHTML=`<div class="row"><h1>Upload Questions and Time</h1>${homeButton}</div>
+ <div class="layout"><section><form id="settings">
+ <label for="file">Question paper with answer key</label><input type="file" id="file" accept=".csv,text/csv">
+ <div class="bank" id="status" role="status"></div>
+ <div class="fields"><label>Questions to draw<input required type="number" min="1" id="count" value="${paper.count}"></label>
+ <label>Time in minutes<input required type="number" min="1" max="1440" id="minutes" value="${paper.minutes}"></label>
+ <label>Marks per correct<input required type="number" min="0.01" step="0.01" id="plus" value="${paper.plus}"></label>
+ <label>Penalty per wrong<input required type="number" min="0" step="0.01" id="minus" value="${paper.minus}"></label></div>
+ <button class="primary" id="save">Save paper & return</button></form></section>
+ <aside><h2>Prepare a paper</h2><p>Use a comma-separated CSV with these columns in order.</p><code>question,A,B,C,D,answer</code><p>Enter the correct letter in the last column. The key stays hidden until submission.</p>
+ <a href="template.csv" download>Download CSV template ↓</a><hr><p>For a two-hour test, enter 120 minutes. Each save adds a separate paper to your library.</p><button id="demo">Load sample instead</button></aside></div>`;
+ function update(){ $('status').textContent=draft.name+' · '+draft.bank.length+' questions available';$('count').max=draft.bank.length;$('save').disabled=false }
+ update();
+ $('demo').onclick=()=>{draft={name:'AFCAT-style practice',bank:parse(sample)};$('file').value='';$('count').value=30;$('minutes').value=36;update()};
+ const file=$('file');
+ file.onchange=async()=>{
+  const f=file.files[0];if(!f)return;
+  $('save').disabled=true;
+  try{
+   const bank=parse(await f.text());
+   if(file!==$('file')||file.files[0]!==f)return;
+   draft={name:f.name,bank};$('count').value=bank.length;$('minutes').value=120;update();
+  }catch(e){if(file===$('file')&&file.files[0]===f)$('status').textContent=e.message}
+ };
+ $('settings').onsubmit=async e=>{
+  e.preventDefault();if($('save').disabled)return;
+  for(const id of ['count','minutes','plus','minus'])draft[id]=Number($(id).value);
+  $('save').disabled=true;
+  try{const result=await api('/api/paper',draft);paper={...draft,id:result.id};home()}
+  catch{alert('Paper could not be saved. Check available storage and CSV size.');if($('save'))$('save').disabled=false}
+ };
+>>>>>>> 7b56808450f07fc9529cb9e07ecfb19c95d9e7c1
 }
 function navigation(){
  const entries=[['dashboard','Dashboard'],['take','Take Exam'],['upload','Upload Questions'],['papers','My Question Papers'],['history','Attempt History'],['analytics','Performance Analytics'],['settings','Profile and Settings']];
@@ -158,6 +194,7 @@ function review(){
  const links=test=>S.answers.map((a,i)=>test(a)?btn('review-goto',String(i+1),i):'').join('')||'<p>None</p>';
  $('review-content').innerHTML=`<p>${S.answers.filter(a=>a.pick!==null).length} answered · ${S.answers.filter(a=>a.pick===null).length} unanswered. The timer keeps running.</p><h3>Marked for review</h3><div class="actions">${links(a=>a.flag)}</div><h3>Unanswered</h3><div class="actions">${links(a=>a.pick===null)}</div>`;$('review-dialog').showModal();
 }
+<<<<<<< HEAD
 function resultView(){
  const a=S.attempt;if(!a||a.status!=='completed')return render('dashboard');
  if($('review-dialog').open)$('review-dialog').close();
@@ -206,14 +243,50 @@ async function retrySync(){
    if(S.attempt?.id===entry.id){await flush(entry.submit);continue}
    await api('/api/attempts/'+entry.id,{method:'PATCH',data:{answers:entry.answers,revision:entry.revision,position:entry.position,submit:entry.submit}});
   }else continue;box.remove(key);
+=======
+// Hosted practice is private to this browser profile. Local Node keeps its database.
+const hosted=!['localhost','127.0.0.1'].includes(location.hostname);
+async function api(url,body){
+ if(hosted){
+  const prefix='flightdeck:v1:';
+  if(body){
+   const kind=url.slice(5),id=kind==='paper'?crypto.randomUUID():body.id;
+   const row={...body,id,kind,created:Date.now()};
+   if(kind==='attempt')row.score=+row.qs.reduce((s,q)=>s+(q.pick===null?0:q.pick===q.key?row.plus:-row.minus),0).toFixed(2);
+   localStorage.setItem(prefix+id,JSON.stringify(row));
+   return {id};
+  }
+  if(url==='/api/list')return Object.keys(localStorage).filter(k=>k.startsWith(prefix))
+   .map(k=>JSON.parse(localStorage.getItem(k))).filter(r=>r&&/^[a-f0-9-]{32,36}$/.test(r.id)).sort((a,b)=>b.created-a.created);
+  return JSON.parse(localStorage.getItem(prefix+url.split('/').pop()));
+ }
+ const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ if(!r.ok){
+  let message='Server error';
+  try{const detail=await r.json();if(typeof detail==='string')message=detail}catch{}
+  throw Error(message);
+>>>>>>> 7b56808450f07fc9529cb9e07ecfb19c95d9e7c1
  }
  if(await loadData()){if(!['exam','result'].includes(S.view))render();toast('Your queued changes have synchronized.')}
 }
+<<<<<<< HEAD
 async function logout(){
  if(S.attempt?.status==='in_progress'&&S.dirty)try{await flush()}catch{}
  let unsaved=0;try{unsaved=box.entries().length}catch{}
  if(unsaved&&!await confirmAction('There are unsynced changes. Logging out clears private recovery data on this device. Cancel and use Retry sync to preserve them, or confirm to discard those changes.'))return;
  await api('/api/auth/logout',{method:'POST',data:{}});resetPrivate(true);broadcast();toast('You have been signed out.');
+=======
+const read=id=>api('/api/item/'+id);
+const date=t=>new Date(t).toLocaleString();
+async function archive(attempts){
+ app.innerHTML=`<section><div class="row"><h1>${attempts?'Attempt history':'Saved papers'}</h1>${homeButton}</div><div id="records">Loading…</div></section>`;
+ const el=$('records');
+ try{
+ const rows=(await api('/api/list')).filter(x=>x.kind===(attempts?'attempt':'paper'));
+ el.innerHTML=rows.map(x=>`<article class="row"><div><b>${safe(x.name)}</b><br><small>${date(x.created)} · ${x.count} questions · ${attempts?clock(x.seconds)+' used':x.minutes+' min'}</small></div>
+ ${attempts?`<b>${x.score} / ${+(x.plus*x.count).toFixed(2)}</b><button onclick="openRecord('${x.id}',1)">Review attempt</button>`:`<button onclick="openRecord('${x.id}',0)">Questions & key</button><button class="primary" onclick="openRecord('${x.id}',2)">Take exam</button>`}</article>`).join('')||'<p>No records yet.</p>';
+ }catch{el.textContent='Unable to load records. Check storage availability.'}
+>>>>>>> 7b56808450f07fc9529cb9e07ecfb19c95d9e7c1
 }
 async function action(name,id){
  if(name==='login'){const data=await api('/api/auth/login',{method:'POST',data:{}});location.assign(data.url);return}
@@ -255,6 +328,7 @@ async function action(name,id){
  if(name==='mark'){S.answers[S.position].flag=!S.answers[S.position].flag;if(!S.answers[S.position].flag){changed();return render('exam')}return move(S.position===S.answers.length-1?S.position:S.position+1)}
  if(name==='skip'){S.answers[S.position].skipped=S.answers[S.position].pick===null;return move(S.position===S.answers.length-1?S.position:S.position+1)}
 }
+<<<<<<< HEAD
 document.addEventListener('click',event=>{
  const target=event.target.closest('[data-action]');if(!target||target.disabled)return;event.preventDefault();
  const name=target.dataset.action;target.disabled=true;
@@ -294,3 +368,36 @@ document.addEventListener('visibilitychange',()=>{
 window.addEventListener('beforeunload',event=>{if(S.dirty){persistAttempt();event.preventDefault();event.returnValue=''}});
 if(new URLSearchParams(location.search).has('auth_error')){toast('Google sign-in failed or expired. Please try again.',true);history.replaceState(null,'','/')}
 session().catch(error=>{resetPrivate();toast(error.message,true)});
+=======
+let pending;
+function finish(timeout){
+ if(!timer)return;
+ clearInterval(timer);timer=null;box.close();
+ const {name,count,minutes,plus,minus}=paper;
+ pending={id:Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join(''),name,count,minutes,plus,minus,qs,paperId:paper.id||null,timeout:timeout||Date.now()>=end,seconds:Math.min(minutes*60,Math.floor((Date.now()-started)/1000))};
+ results(pending);saveAttempt();
+}
+async function saveAttempt(){
+ const el=$('receipt');el.textContent='Saving attempt…';
+ try{await api('/api/attempt',pending);el.textContent='Saved to attempt history';pending=null}
+ catch{el.innerHTML='<span class="bad">Not saved. Stay on this page.</span> <button onclick="saveAttempt()">Retry save</button>'}
+}
+function results(r){
+ const correct=r.qs.filter(q=>q.pick===q.key).length,wrong=r.qs.filter(q=>q.pick!==null&&q.pick!==q.key).length;
+ app.innerHTML=`<section><strong>${r.timeout?'TIME UP · AUTO-SUBMITTED':'EXAM SUBMITTED'}</strong>
+ <h1>Score &nbsp; ${+(correct*r.plus-wrong*r.minus).toFixed(2)} / ${+(r.count*r.plus).toFixed(2)}</h1>
+ <div class="bank row"><b>${correct} correct</b><b>${wrong} wrong</b><b>${r.count-correct-wrong} skipped</b><b>${clock(r.seconds)} used</b></div>
+ <p id="receipt"></p><div class="row">${homeButton}<button onclick="archive(1)">Attempt history</button><button onclick="print()">Print results</button><button class="primary" onclick="${(typeof r.paperId==="string"&&/^[a-f0-9-]{36}$/.test(r.paperId))?"openRecord('"+r.paperId+"',2)":"paper=demoPaper;ready()"}">Try again</button></div></section>
+ <section><h2>Answer review · ${safe(r.name)}</h2>${r.qs.map((q,i)=>`<article><b>${i+1}. ${safe(q.text)}</b> ${q.flag?'⚑':''}
+ <p>${q.pick===null?'Skipped · 0':q.pick===q.key?'Correct · +'+r.plus:'Wrong · −'+r.minus}</p>
+ ${q.order.map((k,j)=>`<div class="${k===q.key?'good':k===q.pick?'bad':''}">${letters[j]}. ${safe(q.opts[k])} ${k===q.pick?' • Your answer':''} ${k===q.key?' ✓ Correct':''}</div>`).join('')}</article>`).join('')}</section>`;
+ window.scrollTo(0,0);
+}
+window.onbeforeunload=e=>{if(timer||pending){e.preventDefault();e.returnValue=''}};
+async function boot(){
+ if(hosted)document.querySelector('nav span').textContent='Saved in this browser only';
+ try{const last=(await api('/api/list')).find(x=>x.kind==='paper');if(last)paper=await read(last.id);home()}
+ catch(error){if(hosted){saved=false;home();return}app.innerHTML='<section><h1>Unable to load Flight Deck</h1><p>'+safe(error.message)+'</p><p>For a local copy, run npm start and open its local address. For a hosted copy, check the deployment settings.</p><button onclick="boot()">Retry</button></section>'}
+}
+boot();
+>>>>>>> 7b56808450f07fc9529cb9e07ecfb19c95d9e7c1
