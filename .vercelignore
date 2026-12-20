@@ -1,0 +1,8 @@
+.git/
+.backups/
+.cache/
+.test-artifacts/
+data/
+node_modules/
+.env*
+!.env.example

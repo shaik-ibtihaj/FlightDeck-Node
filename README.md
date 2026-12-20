@@ -1,64 +1,72 @@
-# Flight Deck 2 • personal mock exams
+# Flight Deck
 
-## Run on your laptop
+Your Personal Examination Platform. Node.js 22, plain JavaScript, Google sign-in through Supabase Auth, and private PostgreSQL storage on Supabase. Production domain: https://flight-deck-node.vercel.app/.
 
-Install Node.js 22.12.0 or newer in the Node 22 series, with npm. Open a terminal in the folder containing package.json.
+## Run locally
 
-On Windows PowerShell, run:
+Use Node **22.12.0 or newer within Node 22**. In Windows PowerShell:
 
 ```powershell
-node --version
+cd C:\Users\shaik\Downloads\FlightDeck-Node\FlightDeck-Node
+npm.cmd ci
+if (!(Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
+# Fill in .env using your Supabase project settings. Never commit .env.
 npm.cmd test
+npm.cmd run build
 npm.cmd start
 ```
 
-On macOS, Linux, or Windows Command Prompt, use `npm test` and `npm start`.
+Open http://localhost:3000. On macOS/Linux use `npm` in place of `npm.cmd`. `npm.cmd` avoids Windows PowerShell execution-policy issues. Node loads `.env` without another dependency.
 
-Visit http://127.0.0.1:3000 in your browser. Keep the terminal open while practising. Stop with Ctrl+C. No package downloads, `npm install`, or build step are required. Tests use a temporary database and do not change your saved papers or attempts.
+If port 3000 is occupied, use a matching origin and port:
 
-The start command includes `--experimental-sqlite`, which Node 22.12 needs for its built-in database. Node may print an experimental SQLite warning; this is expected. See the [Node 22.12 SQLite documentation](https://nodejs.org/download/release/v22.12.0/docs/api/sqlite.html). If starting Node directly, use `node --experimental-sqlite server.js`. The `.nvmrc` file selects Node 22 for version managers that support it.
+```powershell
+$env:PORT='3002'
+$env:APP_URL='http://localhost:3002'
+npm.cmd start
+```
 
-If PowerShell says `npm.ps1` cannot be loaded, use `npm.cmd` as above. No execution policy change is needed. If port 3000 is already in use, run `$env:PORT='3001'; npm.cmd start` in PowerShell, then open http://127.0.0.1:3001.
+Approve `http://localhost:3002/auth/callback` in Supabase before using Google sign-in there. Without Supabase settings, the landing page and **public browser practice** at `/practice` remain usable. Private accounts never fall back to shared storage or a shared password.
 
-## Practise
+## Accounts and examinations
 
-- Take Exam starts with the latest saved paper or the 30-question sample. Start exam begins the countdown. Selecting an option advances immediately.
-- Upload Questions and Time accepts comma-delimited UTF-8 CSV. See public/template.csv. Use columns question,A,B,C,D,answer and the original correct letter. Quote fields containing commas. Choose a subset or the whole paper, duration in minutes and marks. Use 120 for two hours. Saving adds a new copy even if the name matches.
-- Saved papers opens the full original key or starts a fresh shuffled attempt. To avoid spoilers choose Take exam.
-- Mark for Review & Next flags a question. Revisit from the bottom grid to answer or unflag. Skip preserves existing answers. Clear answer removes a choice. Review & submit links to flagged and unanswered questions. Time keeps running until submission.
-- Wait for Saved to attempt history. Retry a failed save before navigating away. History shows completed attempts including the exact option order, response, key, marks and time. Reloading loses in-progress answers. Older offline versions do not transfer automatically.
-- This is a personal study app. Anyone with access can see the keys. Exit ends the screen only. Close the browser session on shared computers.
+- Google OAuth PKCE uses Supabase's documented Auth REST endpoints. The Node server stores access and refresh tokens in HTTP-only cookies, validates the user through Supabase, and forwards that user's token to PostgreSQL REST/RPC endpoints. No service-role key is required.
+- Every private record belongs to a Supabase UUID. RLS protects every private table. Mutations are restricted to SQL functions that verify ownership and enforce database validation and scoring.
+- The dashboard shows real personal statistics, saved papers, resumable attempts and recent results. D3 generates accessible SVG score/accuracy trends; tables show subjects, practice frequency and time analysis.
+- CSV upload supports `question,A,B,C,D,answer` and an optional final `explanation` column. Limits: 1 MB CSV, 500 questions, 1–1440 minutes. Preview and edit questions before saving. Papers can be renamed, duplicated, searched, filtered or deleted.
+- Exams use one question at a time, shuffled options/questions, automatic advance, previous/next, skip, clear, review flags and a bottom navigation palette. The database stores the original snapshot, start time and fixed deadline.
+- Answers autosave after changes. User-specific recovery queues survive refresh and temporary disconnection. Retry uses stable paper/attempt IDs and progress revisions. Logout clears private UI state, hidden dialogs and that user's recovery cache; it warns before discarding unsynced work.
+- Completed results are scored in PostgreSQL from the stored snapshot. Edits/deletions to source papers do not rewrite historical results. Once the deadline has passed, only previously accepted cloud answers count. Later unsynced choices remain available as a separate local export rather than being silently discarded.
+- Eligible attempts can be resumed through the dashboard/history. Expired attempts are finalized on access; history also settles expired attempts in bounded batches. No paid background scheduler is needed.
+- Profile settings include Google identity details, preferred marks/duration, light/dark appearance, JSON data export and confirmed deletion of personal application data. Google accounts are unaffected. Removing the Supabase Auth identity itself is an administrator action.
 
-## Deploy on Vercel
+## Existing records
 
-This repository includes a Vercel function (`api/index.js`) and routing configuration (`vercel.json`). Vercel does not run `npm start` as a permanent server. Its functions cannot persist a local SQLite file, so the hosted version uses a Turso/libSQL database over HTTPS. Local use still defaults to `data/flight.sqlite`.
+The recent public-access/browser-storage fixes from cached `origin/main` (`bbeed52`, `7b56808`) are preserved in `/practice`, `practice.js`, public static routes and the explicit import workflow. Browser practice uses the original `flightdeck:v1:` keys and never mixes with authenticated records.
 
-1. Create a database in [Turso](https://docs.turso.tech/quickstart) and obtain its database URL and a database auth token with write access. You do not need to create tables manually.
-2. Import this repository into Vercel. Set the Root Directory to the folder containing `package.json` and `vercel.json`. Use Framework Preset **Other**, Node.js **22.x**, and leave Build Command and Output Directory overrides disabled. There is no build step. Do not use `npm start` as a build command.
-3. Under **Settings → Environment Variables**, add these server-only values for Production (and Preview if you use preview deployments):
+Sign in, open **Profile and Settings → Review and import browser records**, review the question/answer previews, select records and confirm which account will receive them. Repeated imports are deduplicated per account. Originals stay untouched. Records stored under another domain/browser must first be exported from that original site's browser practice screen, then loaded as a JSON backup in the import screen.
 
-   | Variable | Value |
-   | --- | --- |
-   | `APP_PASSWORD` | A long, unique password for your shared student profile |
-   | `TURSO_DATABASE_URL` | The database URL from Turso, such as `libsql://your-database.turso.io` |
-   | `TURSO_AUTH_TOKEN` | A database token with read and write access |
+The original `data/flight.sqlite` is preserved and has no active web route. To export it locally without modifying it:
 
-4. Deploy the updated repository, or redeploy after changing environment variables. Open the deployment URL and sign in as **student** with your `APP_PASSWORD`.
-5. Upload a small paper, finish an attempt, then refresh and check Saved papers and Attempt history. Open the same deployment on another device to use the shared records.
+```powershell
+node --experimental-sqlite scripts/export-legacy.mjs
+```
 
-Never put the database token or password in frontend files or commit them. Do not set `DATA_DIR=/tmp` on Vercel: scratch files can disappear and cannot provide shared history. A missing database setting returns an explanatory error instead of silently losing records. The server limits uploads to 4 MB so they fit under Vercel's function request limit.
+This writes an ignored `.backups/legacy-browser-records.json`. Review it before explicitly importing it. It does not assign records to an account.
 
-Existing laptop records stay in the local database. Deploying does not transfer them to Turso automatically. To migrate them, use [Turso's SQLite migration instructions](https://docs.turso.tech/cloud/migrate-to-turso) with a copy of the database taken while the laptop server is stopped.
+## Setup, deployment and tests
 
-If deployment fails, check **Deployments → latest deployment → Build Logs**. For a request failure, check **Logs**. A 401 response asks for the student login; a 503 with a setup message means an environment variable is missing or the database connection was rejected. Confirm the deployed commit includes `api/index.js`, `app.js`, `storage.js`, and `vercel.json`.
+- [SETUP.md](SETUP.md): Supabase migrations, Google Cloud configuration, exact callback URLs and local/Vercel environment values.
+- [DEPLOYMENT.md](DEPLOYMENT.md): preview-first release, validation gates and rollback.
+- [TESTING.md](TESTING.md): what was executed, what remains blocked, and the twelve acceptance scenarios.
+- [DELIVERY.md](DELIVERY.md): file inventory, installed dependencies and implementation boundaries.
 
-See [Vercel Node.js functions](https://vercel.com/docs/functions/runtimes/node-js), [Vercel filesystem limits](https://vercel.com/docs/functions/runtimes#file-system-support), and [Turso's HTTP API](https://docs.turso.tech/sdk/http/reference).
+```powershell
+npm.cmd test
+npm.cmd run build
+npm.cmd run test:browser
+```
 
-## Git and access from other devices
+The default suite covers pure logic, HTTP API behavior against a clearly labelled Supabase test double, and migration contracts. It does **not** prove live Google login or PostgreSQL RLS execution. Execute `supabase/tests/security.sql` in a disposable migrated Supabase project for actual database checks. Browser tests use an installed Chromium-family browser; set `BROWSER_PATH` if Edge is not at the default Windows location. See TESTING.md for this session's actual results.
 
-Commit the folder contents including .gitignore to your repository. The ignore rules exclude local databases, saved history, environment files and node_modules. Keep credentials out of the repo. Git stores the code. To share a single history between devices, run one Node server with a persistent writable disk. Static hosting (including GitHub Pages) alone cannot run server.js.
-
-1. Connect the repository to a Node web host with HTTPS and persistent storage. Select Node 22 (at least 22.12.0), one running instance and start command npm start. No build step is needed.
-2. Mount persistent storage at /data and set DATA_DIR=/data, HOST=0.0.0.0 and APP_PASSWORD to a long unique secret in the host settings. Use the port assigned by the host through PORT (default 3000). Only expose through HTTPS. Use a TCP health check if required.
-3. Open the same hosted URL on each device. Sign in as student with that password. This is a single shared profile. Browser Basic authentication can remain cached until browser shutdown.
-4. Local defaults use data/flight.sqlite. Back it up with the server stopped. To migrate records copy the database to the mounted directory with both servers stopped before using the new server. Separate installations have separate histories. Never commit the database.
+All application modules and chart bundles are served from this origin. There is no React/Next migration, external chart CDN, persistent SQLite dependency on Vercel, Basic Authentication prompt, or paid service subscription.
