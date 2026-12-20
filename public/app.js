@@ -66,7 +66,7 @@ function setup(){
   for(const id of ['count','minutes','plus','minus'])draft[id]=Number($(id).value);
   $('save').disabled=true;
   try{const result=await api('/api/paper',draft);paper={...draft,id:result.id};home()}
-  catch{alert('Paper could not be saved. Check the server and CSV size.');if($('save'))$('save').disabled=false}
+  catch{alert('Paper could not be saved. Check available storage and CSV size.');if($('save'))$('save').disabled=false}
  };
 }
 function ready(){
@@ -118,7 +118,22 @@ function review(){
  <br><b>Flagged</b><br>${links(q=>q.flag)}<br><b>Unanswered</b><br>${links(q=>q.pick===null)}`;
  box.showModal();
 }
+// Hosted practice is private to this browser profile. Local Node keeps its database.
+const hosted=!['localhost','127.0.0.1'].includes(location.hostname);
 async function api(url,body){
+ if(hosted){
+  const prefix='flightdeck:v1:';
+  if(body){
+   const kind=url.slice(5),id=kind==='paper'?crypto.randomUUID():body.id;
+   const row={...body,id,kind,created:Date.now()};
+   if(kind==='attempt')row.score=+row.qs.reduce((s,q)=>s+(q.pick===null?0:q.pick===q.key?row.plus:-row.minus),0).toFixed(2);
+   localStorage.setItem(prefix+id,JSON.stringify(row));
+   return {id};
+  }
+  if(url==='/api/list')return Object.keys(localStorage).filter(k=>k.startsWith(prefix))
+   .map(k=>JSON.parse(localStorage.getItem(k))).filter(r=>r&&/^[a-f0-9-]{32,36}$/.test(r.id)).sort((a,b)=>b.created-a.created);
+  return JSON.parse(localStorage.getItem(prefix+url.split('/').pop()));
+ }
  const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
  if(!r.ok){
   let message='Server error';
@@ -136,7 +151,7 @@ async function archive(attempts){
  const rows=(await api('/api/list')).filter(x=>x.kind===(attempts?'attempt':'paper'));
  el.innerHTML=rows.map(x=>`<article class="row"><div><b>${safe(x.name)}</b><br><small>${date(x.created)} · ${x.count} questions · ${attempts?clock(x.seconds)+' used':x.minutes+' min'}</small></div>
  ${attempts?`<b>${x.score} / ${+(x.plus*x.count).toFixed(2)}</b><button onclick="openRecord('${x.id}',1)">Review attempt</button>`:`<button onclick="openRecord('${x.id}',0)">Questions & key</button><button class="primary" onclick="openRecord('${x.id}',2)">Take exam</button>`}</article>`).join('')||'<p>No records yet.</p>';
- }catch{el.textContent='Unable to load records. Check your connection.'}
+ }catch{el.textContent='Unable to load records. Check storage availability.'}
 }
 async function openRecord(id,mode){
  try{
@@ -172,7 +187,8 @@ function results(r){
 }
 window.onbeforeunload=e=>{if(timer||pending){e.preventDefault();e.returnValue=''}};
 async function boot(){
+ if(hosted)document.querySelector('nav span').textContent='Saved in this browser only';
  try{const last=(await api('/api/list')).find(x=>x.kind==='paper');if(last)paper=await read(last.id);home()}
- catch(error){app.innerHTML='<section><h1>Unable to load Flight Deck</h1><p>'+safe(error.message)+'</p><p>For a local copy, run npm start and open its local address. For a hosted copy, check the deployment settings.</p><button onclick="boot()">Retry</button></section>'}
+ catch(error){if(hosted){saved=false;home();return}app.innerHTML='<section><h1>Unable to load Flight Deck</h1><p>'+safe(error.message)+'</p><p>For a local copy, run npm start and open its local address. For a hosted copy, check the deployment settings.</p><button onclick="boot()">Retry</button></section>'}
 }
 boot();
