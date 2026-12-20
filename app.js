@@ -13,20 +13,21 @@ export default async function handler(req,res){
  const send=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(data))};
  res.setHeader('Cache-Control','no-store');
  res.setHeader('X-Frame-Options','DENY');
- if(env.VERCEL&&!env.APP_PASSWORD)return send(503,'Set APP_PASSWORD in Vercel environment variables, then redeploy.');
- if(env.APP_PASSWORD){
-  const expected=Buffer.from('Basic '+Buffer.from('student:'+env.APP_PASSWORD).toString('base64'));
-  const got=Buffer.from(req.headers.authorization||'');
-  if(got.length!==expected.length||!timingSafeEqual(got,expected)){
-   res.setHeader('WWW-Authenticate','Basic realm="Flight Deck", charset="UTF-8"');return send(401,'Sign in');
-  }
- }else if(!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host||''))return send(403,'Local only');
  try{
   const path=req.url.split('?')[0], file=path==='/'?'index.html':path.slice(1);
-  if(req.method==='GET'&&files.includes(file)){
+  if(['GET','HEAD'].includes(req.method)&&files.includes(file)){
    const content=readFileSync(new URL('./public/'+file,import.meta.url));
    res.writeHead(200,{'Content-Type':assets[file.split('.').pop()]+'; charset=utf-8'});return res.end(content);
   }
+  // Only the allowlisted frontend files above are public. Protect all stored records.
+  if(env.VERCEL&&!env.APP_PASSWORD)return send(503,'Set APP_PASSWORD in Vercel environment variables, then redeploy.');
+  if(env.APP_PASSWORD){
+   const expected=Buffer.from('Basic '+Buffer.from('student:'+env.APP_PASSWORD).toString('base64'));
+   const got=Buffer.from(req.headers.authorization||'');
+   if(got.length!==expected.length||!timingSafeEqual(got,expected)){
+    res.setHeader('WWW-Authenticate','Basic realm="Flight Deck", charset="UTF-8"');return send(401,'Sign in');
+   }
+  }else if(!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host||''))return send(403,'Local only');
   if(req.method==='GET'&&path==='/api/list')return send(200,await (await database()).list());
   if(req.method==='GET'&&path.startsWith('/api/item/')){
    const record=await (await database()).get(path.slice(10));
