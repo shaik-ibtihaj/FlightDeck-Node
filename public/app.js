@@ -120,7 +120,11 @@ function review(){
 }
 async function api(url,body){
  const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
- if(!r.ok)throw Error('Server error');
+ if(!r.ok){
+  let message='Server error';
+  try{const detail=await r.json();if(typeof detail==='string')message=detail}catch{}
+  throw Error(message);
+ }
  return r.json();
 }
 const read=id=>api('/api/item/'+id);
@@ -169,6 +173,6 @@ function results(r){
 window.onbeforeunload=e=>{if(timer||pending){e.preventDefault();e.returnValue=''}};
 async function boot(){
  try{const last=(await api('/api/list')).find(x=>x.kind==='paper');if(last)paper=await read(last.id);home()}
- catch{app.innerHTML='<section>Start the server with npm start and open its local address. <button onclick="boot()">Retry</button></section>'}
+ catch(error){app.innerHTML='<section><h1>Unable to load Flight Deck</h1><p>'+safe(error.message)+'</p><p>For a local copy, run npm start and open its local address. For a hosted copy, check the deployment settings.</p><button onclick="boot()">Retry</button></section>'}
 }
 boot();
