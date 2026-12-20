@@ -1,0 +1,38 @@
+body{background:linear-gradient(145deg,#e5eef5,#f6f8fb 75%);min-height:100vh}
+nav{letter-spacing:.2px}header{border-bottom:3px solid #529d99}
+main{max-width:1040px}
+.hero{background:linear-gradient(114deg,#102943,#24516b);border:0;color:white;position:relative;overflow:hidden;padding:38px}
+.hero strong{color:#97e2d3}.hero h1{margin:6px 0}.hero p{margin:0;color:#c8dce8}
+.hero svg{position:absolute;right:0;top:0;height:100%;width:39%}
+button{transition:background .14s,border-color .14s}
+button:focus-visible{outline:3px solid #e4a63a;outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.grid button{position:relative;font-size:14px}
+.flagged:after{content:"";position:absolute;top:2px;right:2px;border:5px solid #cf731a;border-radius:50%}
+.grid{max-height:52vh;overflow:auto;padding:5px}
+.option{min-height:60px}
+.menu .option{min-height:70px;margin:0 0 14px}
+.menu .option:last-child{margin:0}
+.menu .option:after{content:'→';margin-left:auto;font-size:22px}
+output{background:#edf3f7;border-radius:8px;padding:6px 12px}
+.examtop{position:sticky;top:0;background:white;padding:8px 0;z-index:2}
+.flag{font-size:14px;padding:8px 12px;margin-bottom:12px;color:#80541b}
+@media(max-width:760px){.hero{padding:22px}.hero svg{display:none}.examtop{gap:5px}.examtop output{font-size:19px}.row button{padding:10px;font-size:14px}.grid{max-height:none}}
+main:has(.exam){width:min(94%,1200px);padding-top:18px}
+.exam h2{font-size:clamp(21px,2.1vw,30px);line-height:1.4;white-space:pre-wrap}
+.exam .option{font-size:18px;white-space:pre-wrap}
+.controls,.legend{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+.controls button{flex:auto}
+.mark{background:#ffca58;border-color:#dc9b1a;color:#442900}
+.skip,.passed{background:#d8edff;border-color:#7eb5ee;color:#164683}
+.next{background:#1c57ba;color:white}
+.legend{font-size:14px;gap:20px}
+.grid{grid-template-columns:repeat(auto-fill,minmax(48px,1fr));max-height:none}
+.current{outline-color:#174bba}
+.flagged:after{border-color:#ff9726;box-shadow:0 0 0 1px white}
+dialog{width:min(520px,95%)}
+#summary{max-height:50vh;overflow:auto}
+#summary button{padding:7px;margin:3px}
+article div{margin:5px 0}
+.good,.bad{font-weight:600}
+@media(max-width:600px){.controls button{flex:1 1 40%}.controls .mark{flex-basis:100%}.exam .option{font-size:16px}.grid{grid-template-columns:repeat(6,1fr)}}
