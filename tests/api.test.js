@@ -12,6 +12,31 @@ test('Public landing/practice are available without auth; private API and old sh
  const root=await guest.send('/');assert.match(root.headers.get('content-security-policy'),/script-src-attr 'none'/);assert.match(root.headers.get('cache-control'),/no-store/);
  }finally{await s.close()}
 });
+test('Public footers link to a directly accessible privacy policy without contacting Supabase',async()=>{
+ const s=await testServer();
+ try{
+  const guest=s.client('');
+  for(const path of ['/','/practice']){
+   const html=await (await guest.send(path)).text();
+   assert.match(html,/<footer\b[^>]*>[\s\S]*?<a href="\/privacy"[^>]*>Privacy Policy/);
+  }
+  for(const path of ['/privacy','/privacy','/privacy/']){
+   const response=await guest.send(path);
+   assert.equal(response.status,200);
+   assert.match(response.headers.get('content-type'),/^text\/html/);
+   assert.equal(response.headers.has('set-cookie'),false);
+   const html=await response.text();
+   assert.match(html,/<title>Privacy Policy \| Flight Deck<\/title>/);
+   assert.match(html,/<a href="\/">Back to Home<\/a>/);
+   assert.doesNotMatch(html,/src="\/app.js"/);
+  }
+  const head=await guest.send('/privacy',{method:'HEAD'});
+  assert.equal(head.status,200);
+  assert.equal(await head.text(),'');
+  assert.equal((await guest.send('/privacy-theme.js')).status,200);
+  assert.equal(s.f.calls.length,0);
+ }finally{await s.close()}
+});
 test('Supabase PKCE exchange uses HTTP-only cookies and only Google identity scopes',async()=>{
  const s=await testServer();try{const guest=s.client('');const response=await guest.send('/api/auth/login',{method:'POST',data:{}}),data=await json(response),url=new URL(data.url),verifier=guest.jar.get('fd_verifier');
  assert.equal(url.origin,'https://fixture.supabase.co');assert.equal(url.searchParams.get('provider'),'google');assert.equal(url.searchParams.get('scopes'),'openid email profile');assert.equal(url.searchParams.get('redirect_to'),s.origin+'/auth/callback');assert.equal(url.searchParams.get('code_challenge'),createHash('sha256').update(verifier).digest('base64url'));

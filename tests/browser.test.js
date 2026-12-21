@@ -33,6 +33,15 @@ test('Real browser: public landing, CSV upload, exam recovery, sync, results, mo
   await call('Emulation.setDeviceMetricsOverride',{width:1366,height:1000,deviceScaleFactor:1,mobile:false});
   await call('Page.navigate',{url:s.origin});await wait('!!document.querySelector("[data-action=login]")');console.log('Landing rendered.');
   assert.ok(await evaluate('document.body.innerText.includes("Continue with Google")'));await screenshot('landing-desktop');
+  await click('footer a[href="/privacy"]');
+  await wait('document.title==="Privacy Policy | Flight Deck"');
+  for(const width of [320,412,768,1366]){
+   await call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});
+   assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'),'Policy exceeds viewport at '+width);
+  }
+  await evaluate('localStorage.setItem("fd:theme","dark")');
+  await call('Page.reload');await wait('document.documentElement.dataset.theme==="dark"');
+  await click('.topbar > a[href="/"]:last-child');await wait('!!document.querySelector("[data-action=login]")');
   await call('Network.setCookie',{name:'fd_access',value:'access-a',url:s.origin,httpOnly:true});await call('Network.setCookie',{name:'fd_refresh',value:'refresh-a',url:s.origin,httpOnly:true});
   await call('Page.reload');await wait('document.body.innerText.includes("Welcome, Alice.")');
   await click('nav [data-action=upload]');await wait('!!document.querySelector("#paper-form")');

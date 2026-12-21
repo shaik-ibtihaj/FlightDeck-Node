@@ -7,3 +7,10 @@ body{overflow-wrap:anywhere}
 @media(max-width:540px){.topbar{padding:15px 18px}.brand{font-size:19px}.brand small{font-size:9px}.profile-menu summary span:last-child{display:none}nav{padding-left:12px;padding-right:12px}main{width:calc(100% - 28px);margin-top:24px}section,.card{padding:19px;border-radius:13px}.features{gap:12px}.features .card{padding:16px}.feature-number{margin-bottom:12px}.fields,.filters{grid-template-columns:1fr}.fields .full{grid-column:auto}.stats{gap:10px}.stat{padding:16px}.stat strong{font-size:25px}.heading{gap:12px}.landing h1{font-size:37px}.landing p{font-size:16px}.exam-mode main{width:calc(100% - 20px)}.exam-top{font-size:12px}.timer{font-size:20px}.option{font-size:16px;padding:14px;gap:12px}.option.chosen{padding:13px}.controls button{flex:1 1 40%;padding:10px;font-size:13px}.controls .mark{flex-basis:100%}.question-grid{grid-template-columns:repeat(6,1fr);gap:8px}.legend{gap:12px}.actions button,.actions .button{flex:1 1 auto}.profile-panel{min-width:225px}footer{gap:10px}footer span{width:100%}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 @media print{header,footer,button,.actions,#toasts{display:none!important}body{background:white;color:black}main{width:100%;margin:0}.card,section{box-shadow:none;border:0}.answer-review{break-inside:avoid}}
+.policy-page{max-width:78ch}
+.policy-page article{padding:clamp(20px,4vw,48px);border-top:4px solid var(--teal)}
+.policy-page h2{margin-top:1.6em;scroll-margin-top:1rem}
+.policy-page p,.policy-page li{line-height:1.7}
+.policy-page ul{padding-inline-start:1.4em}
+.policy-page li+li{margin-top:.5em}
+.policy-page time{font-variant-numeric:tabular-nums}

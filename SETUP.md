@@ -31,7 +31,7 @@ Official references: [Supabase RLS](https://supabase.com/docs/guides/database/po
 ## 4. Create a Google Cloud OAuth application
 
 1. Open https://console.cloud.google.com/ and create/select a project. Do not enable billing or unrelated APIs.
-2. Open **Google Auth Platform**. Configure **Branding** with Flight Deck, your support email and developer contact. Use the public application homepage and privacy information. Follow any domain/branding verification requirements shown by Google.
+2. Open **Google Auth Platform**. Configure **Branding** with Flight Deck, your support email and developer contact. Once the reviewed policy is live, enter `https://flight-deck-node.vercel.app/` as the homepage and `https://flight-deck-node.vercel.app/privacy` as the privacy policy. Open both URLs while signed out and follow Google's domain and branding verification prompts. [Google branding requirements](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification)
 3. Under **Audience**, use **External** for a public application. During testing, keep Testing status and add your Google account plus a second account as test users. A Testing application is not open to every Google account; publish it after the acceptance checks and satisfy any Google verification requirements.
 4. Under **Data Access**, request only `openid`, `userinfo.email`, and `userinfo.profile`. Do not add Gmail, Drive, calendar or other API scopes.
 5. Under **Clients**, create an OAuth client with type **Web application**. Keep its client secret private.

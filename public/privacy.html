@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy | Flight Deck</title>
+  <meta name="description" content="Learn how Flight Deck handles Google sign-in, question papers, exam results and browser practice records, and how to export or delete your data.">
+  <meta name="theme-color" content="#102943">
+  <link rel="canonical" href="https://flight-deck-node.vercel.app/privacy">
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/site.css">
+  <script src="/privacy-theme.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#policy">Skip to policy</a>
+  <header>
+    <div class="topbar">
+      <a class="brand" href="/"><img src="/logo.svg" width="38" height="38" alt=""><span>Flight Deck<small>Your Personal Examination Platform</small></span></a>
+      <a href="/">Back to Home</a>
+    </div>
+  </header>
+  <main class="policy-page" id="policy" tabindex="-1">
+    <article class="card">
+      <h1>Privacy Policy</h1>
+      <p>Last updated <time datetime="2026-12-21">21 December 2026</time></p>
+
+      <h2>Introduction</h2>
+      <p>Flight Deck helps you prepare for examinations with question papers, timed practice and a record of your progress. You can practise in your browser without an account. Signing in adds a personal library and examination history that you can open on other devices.</p>
+
+      <h2>Information We Collect</h2>
+      <ul>
+        <li><strong>Account details.</strong> When you sign in, Flight Deck receives a sign-in identity, email address and, when available, your Google profile name and picture address. Your profile includes creation and update dates, your display name and saved preferences.</li>
+        <li><strong>Study records.</strong> The app processes the papers you enter, your exam settings, and the answers and timing information recorded as you practise.</li>
+        <li><strong>Technical information.</strong> Hosting a request involves connection information such as your IP address. Flight Deck uses IP-based request counts and account-based action counts to limit repeated requests. Hosting and authentication providers may also process request or sign-in logs.</li>
+      </ul>
+
+      <h2>Google Sign-In and Authentication</h2>
+      <p>If you choose Continue with Google, Google authenticates you and Supabase establishes your Flight Deck session. Flight Deck requests the <code>openid</code>, <code>email</code> and <code>profile</code> permissions to recognise your account and display your profile. Your browser may contact Google to display your profile picture. You enter your Google password only with Google. Flight Deck does not request access to Gmail, contacts or Google Drive.</p>
+
+      <h2>How We Use Your Information</h2>
+      <p>We use your account details to sign you in, show which account is active and retrieve your records. Your papers and answers let us run exams, save progress, calculate scores and show your study history across devices. Your preferences set your theme, default timing and marking scheme.</p>
+
+      <h2>Question Papers and Uploaded Files</h2>
+      <p>Your browser reads the CSV you choose so you can review its questions. When you save a paper to your account, Flight Deck sends its title, settings and question content, including options, answer keys and any explanations, to the database. It does not store the original CSV file in a cloud file library. For a browser-record backup, you can preview the records and choose which ones to import. Importing keeps the originals on your device.</p>
+
+      <h2>Examination Results and Performance Analytics</h2>
+      <p>A signed-in attempt saves a copy of its questions, options and marking scheme, along with the start time, deadline, answers, review flags and time spent. Flight Deck uses this information to score the attempt and display accuracy, score trends and practice time in your dashboard. Editing or deleting the source paper leaves that copy in attempt history. Delete the attempt to remove its saved review.</p>
+
+      <h2>Data Storage and Security</h2>
+      <p>Supabase stores account and examination records in PostgreSQL. Records are tied to a unique account ID. The application checks the session on private requests, and its database policies restrict access by ownership. On the hosted site, session cookies are marked for HTTPS and cannot be read by page scripts. Anyone with access to an unlocked browser may still be able to use its active session or read records saved on the device.</p>
+
+      <h2>Cookies and Local Storage</h2>
+      <p>Flight Deck uses a temporary cookie to complete sign-in and access and refresh cookies to keep you signed in. Browser storage remembers your theme, signals account changes between tabs and holds account-specific changes awaiting sync, including paper drafts or exam answers. Logging out clears that account’s local recovery data in the current browser. Sync pending work before logging out.</p>
+      <p>Public browser practice stores papers and results in the browser you used. Those records can be visible to others using the same browser profile. Signing in does not import them. To remove the local records, clear Flight Deck’s site data in that browser. This can also discard unsynced changes and sign you out.</p>
+
+      <h2>Third-Party Services</h2>
+      <ul>
+        <li><strong>Google</strong> handles the identity and consent steps and may serve your profile picture. <a href="https://policies.google.com/privacy">Google Privacy Policy</a></li>
+        <li><strong>Supabase</strong> provides authentication, session management and the database for signed-in study records. <a href="https://supabase.com/privacy">Supabase Privacy Policy</a></li>
+        <li><strong>Vercel</strong> delivers the hosted website and runs the server that handles application requests, including requests to save or retrieve private records. <a href="https://vercel.com/legal/privacy-policy">Vercel Privacy Policy</a></li>
+      </ul>
+
+      <h2>Data Sharing and Disclosure</h2>
+      <p>Google identity information passes through the sign-in and hosting services described above and is stored with your Supabase identity and profile. Signing in does not send your question papers or results to Google. The app has no public directory, public results board, advertising integration or feature that sells Google user data. If you export records and share the downloaded file, its recipient can read its contents.</p>
+
+      <h2>Data Retention</h2>
+      <p>Saved papers and attempts remain available across sessions until removed. The app has no scheduled age-based deletion for study records. Local practice records can remain after logout, and downloaded exports remain wherever you saved them. Provider backups and operational logs are subject to the providers’ arrangements. The app does not specify a fixed deletion interval for those copies.</p>
+
+      <h2 id="deletion">User Rights and Data Deletion</h2>
+      <ul>
+        <li>Use <strong>Profile and Settings</strong> to view your account details, edit your display name and preferences, or export your examination records as JSON.</li>
+        <li>Delete a paper from <strong>My Question Papers</strong> or an attempt from <strong>Attempt History</strong>. To remove your profile and all private study records together, choose <strong>Delete my Flight Deck data</strong> in settings and confirm the request.</li>
+        <li>Deleting application data leaves your Supabase sign-in identity in place. Signing in again can create a fresh profile. Contact the site operator below to request removal of the sign-in identity. You can also manage Flight Deck’s connection in your <a href="https://myaccount.google.com/connections">Google Account</a>. Disconnecting Google does not erase saved Flight Deck records.</li>
+      </ul>
+
+      <h2>Children’s Privacy</h2>
+      <p>Flight Deck does not ask for a date of birth. If you are a parent or guardian and believe a child has provided personal information, contact the site operator to request review or removal. Please leave the child’s papers and answers out of your initial message.</p>
+
+      <h2>Changes to This Privacy Policy</h2>
+      <p>Updates will appear on this page with a revised date. If Flight Deck proposes a new use of Google user data beyond what you authorised, it will explain the change and seek your consent before using the data that way.</p>
+
+      <h2 id="contact">Contact Information</h2>
+      <!-- Replace the draft notice with the operator-approved public contact before release. -->
+      <p>The public contact address for privacy questions and requests is pending confirmation. The <a href="#deletion">data controls described above</a> are available in your account.</p>
+    </article>
+  </main>
+  <footer>Flight Deck <span>Practice with purpose. Progress in private.</span><a href="/practice">Public browser practice</a><a href="/privacy" aria-current="page">Privacy Policy</a></footer>
+</body>
+</html>
