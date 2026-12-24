@@ -12,10 +12,8 @@ The source backup is `.backups/before-supabase-upgrade.zip`. Original SQLite fil
 
 1. Review the working tree and the backup. Do not reset, clean or force-checkout it.
 2. Run `npm.cmd ci`, `npm.cmd test`, `npm.cmd run build`, and `npm.cmd run test:browser` in a normal local terminal. Resolve any actual application failures.
-3. Configure a disposable Supabase project using SETUP.md. Apply both migrations and run `supabase/tests/security.sql` as a complete transaction. All assertions must pass.
-4. Verify real Google login, two-account isolation, refresh/resume, phone layout and cross-device persistence. The current test-double suite does not replace these checks.
-
-The browser suite was attempted in this session and blocked by Edge's GPU/access-denied failure before page rendering. That check is **outstanding**, not a successful build result. PostgreSQL execution and real Google OAuth are also outstanding.
+3. Configure a disposable Supabase project using SETUP.md. Apply migrations 001 through 003 to a new database, or 003 to an existing Flight Deck test database. Run `supabase/tests/security.sql` as a complete transaction.
+4. Complete the hosted acceptance checks in [TESTING.md](TESTING.md#hosted-acceptance). The local browser, PostgreSQL, PostgREST and Vercel packaging checks are recorded there.
 
 ## Prepare a review branch
 
@@ -34,7 +32,7 @@ git fetch origin
 
 Check the **fresh** `origin/main` before integration. The feature branch starts from the inspected local commit; remote changes to the former `app.js`/`public/app.js` may need a deliberate merge on the feature branch. Do not blindly pull/reset over this implementation. Preserve the browser-practice fixes and all newly discovered work when resolving conflicts. Do not push `main`.
 
-After explicit approval for a preview push, push the feature branch and connect its Vercel preview to the test Supabase project. A preview must not silently use production database credentials.
+Use an authorized preview tied to the disposable Supabase project. Set its Preview-scoped `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` before triggering a deployment. Set `APP_URL` to the exact HTTPS preview origin and allow that origin’s `/auth/callback` in the test Supabase project's redirect list. Confirm the test project reference before signing in or running any database operations.
 
 ## Vercel configuration
 

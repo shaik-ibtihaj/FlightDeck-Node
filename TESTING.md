@@ -1,6 +1,27 @@
 # Verification record
 
-## Executed in this workspace
+## Visual questions update
+
+The visual-question regression suite runs all three migrations in an in-memory PostgreSQL database, including an upgrade with existing text questions and an existing attempt. It also runs the SQL permissions suite, verifies two-account image isolation, exercises failed saves and checks stored image bytes after deleting the source paper. The browser suite covers both the signed-in and public-practice flows, ZIP previews, shuffled diagram choices, keyboard-accessible zoom controls, refresh, history, and viewport widths of 320, 412, 768 and 1366 pixels. Hosted Google OAuth, Supabase integration and a live Vercel deployment require a separate environment. See [local verification and setup](VISUAL_QUESTIONS.md).
+
+### Integration follow-up
+
+| Check | Result |
+| --- | --- |
+| Native PostgreSQL and PostgREST | Passed with a temporary PostgreSQL 19.0 cluster and PostgREST 16.8 on loopback. The real API saved the sample ZIP, returned identical image bytes to the owner, denied a second account and anonymous requests, scored the attempt, retained its images after paper deletion, and removed the images when the attempt was deleted. Test identities replaced the Supabase Auth service. |
+| Android Chrome 134 | Passed on an Android API 36.1 virtual phone at 411 CSS pixels. The native Downloads picker provided the actual ZIP and the app rendered its preview. Touch zoom left the answer unchanged. The separate answer control recorded the choice, and diagrams rendered in history after refresh. |
+| Local Vercel packaging | Passed with Vercel CLI 48.12.1. The Windows build emitted a Node 22 function and route manifest. The packaged handler served the landing page, practice page, CSV templates, ZIP, CSS and parser with byte-for-byte asset parity. The current native CLI 69.10.0 hit a Windows symlink permission error. This was a local Windows bundle smoke test. |
+
+## Hosted acceptance
+
+1. In an authorized test project, apply migration 003 and run the rollback-only SQL checks from SETUP.md. Confirm the preview uses the test project's URL and publishable key.
+2. Use the same approved preview origin for `APP_URL`, the browser URL and the Supabase callback allowlist. Sign in with two Google test identities using separate browser profiles.
+3. As the first identity, upload the sample ZIP, preview a diagram, save the paper, start an exam and record a correct choice. Resume on another browser or physical phone, submit, and open the result from history. Confirm the selection and diagrams persist.
+4. Copy one diagram's `/api/media/…` path. Confirm the owner receives an image, the second identity receives a 404, and a signed-out browser receives a 401. As the owner, delete the source test paper and verify the attempt still displays the diagram.
+
+Hosted Google OAuth, the Supabase service, a live Vercel preview and physical-device acceptance are pending access to those environments.
+
+## Earlier verification record
 
 Runtime: Node.js v22.12.0 on Windows. Commands were run inside the existing project directory.
 

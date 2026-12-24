@@ -15,6 +15,9 @@ In Supabase **SQL Editor**, run these files in order, one complete file at a tim
 
 1. `supabase/migrations/001_schema.sql`
 2. `supabase/migrations/002_operations.sql`
+3. `supabase/migrations/003_visual_questions.sql`
+
+An existing Flight Deck database with 001 and 002 installed needs only 003. Private image storage and its policies are described in [Visual question papers](VISUAL_QUESTIONS.md).
 
 Each migration runs in a transaction. Apply each once; do not repeatedly paste it after success. Record the migration application in your project change log. On an existing project, inspect for conflicting table/function names before applying. These are additive migrations for Flight Deck's new relational schema, not a conversion of another application's tables.
 
@@ -22,7 +25,7 @@ The first migration creates `profiles`, `question_papers`, `questions`, `exam_at
 
 ## 3. Verify RLS and privileges
 
-Both migrations enable RLS and restrict grants. Do not disable RLS to troubleshoot the frontend. In the Table Editor, confirm RLS is enabled on all seven tables. Clients can read only their own records and can mutate them only through the allowed RPC functions. Private helper functions and rate-limit tables have no client execution/read permissions.
+The migrations enable RLS and restrict grants. Do not disable RLS to troubleshoot the frontend. In the Table Editor, confirm RLS is enabled on all eight tables. Clients can read only their own records and can mutate them only through the allowed RPC functions. Private helper functions and rate-limit tables have no client execution/read permissions.
 
 On your disposable project, run **the whole** `supabase/tests/security.sql` script in SQL Editor. It inserts test identities in a transaction, changes to authenticated/anonymous roles, checks cross-account reads and writes, tests scoring/idempotency/snapshots, and rolls back. A failed assertion is a release blocker. Do not execute only fragments or remove the rollback. These checks have not been executed against a real Supabase project in this workspace session.
 

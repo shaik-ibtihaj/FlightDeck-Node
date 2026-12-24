@@ -1,6 +1,6 @@
 // Public browser practice stays independent of every Google account.
 const bar=document.createElement('div');bar.className='bank row';
-const home=document.createElement('a');home.href='/';home.textContent='← Flight Deck accounts';
+const accountLink=document.createElement('a');accountLink.href='/';accountLink.textContent='← Flight Deck accounts';
 const button=document.createElement('button');button.textContent='Export browser practice records';
 button.addEventListener('click',()=>{
  try{
@@ -9,4 +9,4 @@ button.addEventListener('click',()=>{
   const link=document.createElement('a');link.href=url;link.download='flight-deck-browser-records.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }catch{alert('Browser storage is unavailable. Please enable site storage and retry.')}
 });
-bar.append(home,button);document.querySelector('main').before(bar);
+bar.append(accountLink,button);document.querySelector('main').before(bar);

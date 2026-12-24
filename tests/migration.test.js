@@ -14,4 +14,3 @@ test('Migration contracts: all private tables have RLS and public RPC grants exc
  assert.match(operations,/if a.status='completed' then return to_jsonb\(a\)/);
  assert.match(operations,/set search_path=''/);
 });
-test('Real PostgreSQL RLS/scoring execution requires a configured disposable Supabase project',{skip:'Run supabase/tests/security.sql in a disposable Supabase project; local SQL engine and external project credentials are unavailable.'},()=>{});

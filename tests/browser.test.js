@@ -74,6 +74,57 @@ test('Real browser: public landing, CSV upload, exam recovery, sync, results, mo
   await call('Page.reload');await wait('document.body.innerText.includes("Welcome, Alice.")');
   // Open the in-progress attempt, then the real countdown reaches zero.
   await click(`[data-action=open-attempt][data-id="${timed.id}"]`);await wait('document.body.innerText.includes("Examination results")');assert.equal(timed.status,'completed');assert.equal(s.f.attempts.size,2);
+  const uploadFile=async(selector,path)=>{
+   const {root}=await call('DOM.getDocument');
+   const {nodeId}=await call('DOM.querySelector',{nodeId:root.nodeId,selector});
+   await call('DOM.setFileInputFiles',{nodeId,files:[resolve(path)]});
+  };
+  await click('nav [data-action=upload]');await wait('!!document.querySelector("#csv-file")');
+  await uploadFile('#csv-file','public/image-template.csv');
+  await wait('document.querySelector("#upload-status").textContent.includes("ZIP")');
+  assert.ok(await evaluate('document.querySelector("#paper-form [type=submit]").disabled'));
+  await uploadFile('#csv-file','public/visual-reasoning.zip');
+  await wait('document.querySelector("#upload-status").textContent.includes("10 valid questions")','mixed ZIP preview');
+  await click('[data-action=preview-editor]');await wait('document.querySelector("#preview-dialog").open');
+  assert.equal(await evaluate('document.querySelectorAll("#preview-content article").length'),10);
+  await click('#preview-content .diagram');await wait('document.querySelector("#diagram-viewer img").naturalWidth>0');await click('#diagram-viewer button');
+  await click('[data-action=close-preview]');await click('#paper-form [type=submit]');
+  await wait('document.querySelector("#paper-list")?.innerText.includes("visual-reasoning")');
+  const visualPaper=[...s.f.papers.values()].find(p=>p.title==='visual-reasoning');
+  await click(`[data-action=start][data-id="${visualPaper.id}"]`);await wait('document.querySelector("#confirmation").open');await click('#confirmation button[value=confirm]');
+  await wait('!!document.querySelector(".visual-options .diagram img")');
+  const visual=[...s.f.attempts.values()].find(a=>a.paper_id===visualPaper.id);
+  const correctTile=`.visual-options .option-tile:has([data-action=choose][data-id="${visual.snapshot[0].key}"])`;
+  const correctImage='/api/media/'+visual.snapshot[0].optionImages[visual.snapshot[0].key];
+  assert.equal(await evaluate(`document.querySelector('${correctTile} img').getAttribute('src')`),correctImage);
+  for(const width of [320,412,768,1366]){
+   await call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});
+   assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'));
+   assert.equal(await evaluate('getComputedStyle(document.querySelector(".visual-options")).gridTemplateColumns.split(" ").length'),2);
+   if(width===412||width===1366)await screenshot('visual-exam-'+width);
+  }
+  await click(correctTile+' .diagram');await wait('document.querySelector("#diagram-viewer img").naturalWidth>0');
+  assert.equal(visual.draft_answers[0].pick,null);await click('#diagram-viewer button');
+  await click(correctTile+' [data-action=choose]');await wait('document.querySelector("#save-state").textContent.includes("Saved to")');
+  await call('Page.reload');await wait('document.body.innerText.includes("Welcome, Alice.")');
+  await click(`[data-action=open-attempt][data-id="${visual.id}"]`);
+  await wait('document.querySelector("main .diagram img")?.naturalWidth>0');
+  await click('[data-action=review]');await wait('document.querySelector("#review-content .diagram")!==null');
+  await click('[data-action=submit]');await wait('document.body.innerText.includes("Examination results")');
+  assert.equal(visual.total_score,3);assert.ok(await evaluate('document.querySelector(".answer-line.correct img").getAttribute("src")=== '+JSON.stringify(correctImage)));
+  await call('Page.reload');await wait('document.body.innerText.includes("Welcome, Alice.")');await click('nav [data-action=history]');
+  await click(`[data-action=open-attempt][data-id="${visual.id}"]`);await wait('document.querySelector(".answer-line.correct img")?.naturalWidth>0');
+  assert.equal((await s.client('b').send(correctImage)).status,404);assert.equal((await s.client('').send(correctImage)).status,401);
+  await call('Page.navigate',{url:s.origin+'/practice'});await wait('document.body.innerText.includes("Exam dashboard")');
+  await evaluate('setup()');await uploadFile('#file','public/visual-reasoning.zip');await wait('document.querySelector("#status").textContent.includes("10 questions")');
+  await click('#save');await wait('document.body.innerText.includes("Exam dashboard")');
+  await call('Page.reload');await wait('document.body.innerText.includes("visual-reasoning.zip")');
+  await evaluate('ready();start()');await evaluate('show(qs.findIndex(q=>q.optionImages))');
+  await click('.visual-options .diagram');await wait('document.querySelector("#diagram-viewer img").naturalWidth>0');await click('#diagram-viewer button');
+  await evaluate('finish(false)');await wait('document.querySelector("#receipt").textContent.includes("Saved to attempt history")');
+  await call('Page.reload');await wait('document.body.innerText.includes("Exam dashboard")');
+  await evaluate('archive(1)');await wait('!!document.querySelector("#records article button")');await click('#records article button');
+  await wait('document.querySelector("article .diagram img")?.naturalWidth>0');
   assert.deepEqual(runtimeErrors,[],'Uncaught browser errors: '+runtimeErrors.join('\n'));
  }finally{
   socket?.terminate();process.kill();await sleep(500);await s.close();

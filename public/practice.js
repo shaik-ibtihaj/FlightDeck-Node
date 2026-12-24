@@ -1,30 +1,8 @@
 'use strict';
 const $=id=>document.getElementById(id), app=$('app'), box=$('confirmBox'), letters='ABCD';
 const safe=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-function parse(raw){
- const rows=[];let row=[],field='',quoted=false;
- raw=raw.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n')+'\n';
- for(let i=0;i<raw.length;i++){
-  const c=raw[i];
-  if(c==='"'){
-   if(quoted&&raw[i+1]==='"'){field+='"';i++}
-   else if(quoted||!field)quoted=!quoted;
-   else field+=c;
-  }else if(!quoted&&(c===','||c==='\n')){
-   row.push(field.trim());field='';
-   if(c==='\n'){if(row.some(Boolean))rows.push(row);row=[]}
-  }else field+=c;
- }
- if(quoted)throw Error('Unclosed quotation mark in CSV.');
- if(rows.shift()?.join().toLowerCase()!=='question,a,b,c,d,answer'||!rows.length)throw Error('Use the template header and at least one question.');
- return rows.map((r,i)=>{
-  const opts=r.slice(1,5);
-  if(r.length!==6||r.includes('')||new Set(opts).size!==4||! /^[a-d]$/i.test(r[5]))throw Error('Check question '+(i+1)+'. Include four distinct options and a key from A to D. Quote fields containing commas.');
-  return {text:r[0],opts,key:letters.indexOf(r[5].toUpperCase())};
- });
-}
-let paper={name:'AFCAT-style practice',bank:parse(sample),count:30,minutes:36,plus:3,minus:1},saved=true;
-const demoPaper=paper;
+let parse,readUpload,diagram,examOptions,reviewDiagrams;
+let paper,demoPaper,saved=true;
 let qs,pos,end,timer,started;
 const homeButton='<button onclick="home()">Main menu</button>';
 function info(){return '<div class="bank"><strong>CURRENT PAPER</strong><h2>'+safe(paper.name)+'</h2>'+paper.count+' questions &nbsp; · &nbsp; '+paper.minutes+' min &nbsp; · &nbsp; +'+paper.plus+' / −'+paper.minus+'</div>'+(saved?'':'<p>Session only. Browser storage unavailable.</p>')}
@@ -39,16 +17,16 @@ function setup(){
  let draft={...paper};
  app.innerHTML=`<div class="row"><h1>Upload Questions and Time</h1>${homeButton}</div>
  <div class="layout"><section><form id="settings">
- <label for="file">Question paper with answer key</label><input type="file" id="file" accept=".csv,text/csv">
- <div class="bank" id="status" role="status"></div>
+ <label for="file">Question paper with answer key</label><input type="file" id="file" accept=".csv,.zip">
+ <div class="bank" id="status" role="status"></div><div id="local-preview"></div>
  <div class="fields"><label>Questions to draw<input required type="number" min="1" id="count" value="${paper.count}"></label>
  <label>Time in minutes<input required type="number" min="1" max="1440" id="minutes" value="${paper.minutes}"></label>
  <label>Marks per correct<input required type="number" min="0.01" step="0.01" id="plus" value="${paper.plus}"></label>
  <label>Penalty per wrong<input required type="number" min="0" step="0.01" id="minus" value="${paper.minus}"></label></div>
  <button class="primary" id="save">Save paper & return</button></form></section>
- <aside><h2>Prepare a paper</h2><p>Use a comma-separated CSV with these columns in order.</p><code>question,A,B,C,D,answer</code><p>Enter the correct letter in the last column. The key stays hidden until submission.</p>
- <a href="template.csv" download>Download CSV template ↓</a><hr><p>For a two-hour test, enter 120 minutes. Each save adds a separate paper to your library.</p><button id="demo">Load sample instead</button></aside></div>`;
- function update(){ $('status').textContent=draft.name+' · '+draft.bank.length+' questions available';$('count').max=draft.bank.length;$('save').disabled=false }
+ <aside><h2>Prepare a paper</h2><p>Use a comma-separated CSV with these columns in order.</p><code>question,A,B,C,D,answer</code><p>Use the answer column for the correct letter. For diagrams, include the CSV and an images/ folder in a ZIP (3 MB maximum). The key stays hidden until submission.</p>
+ <a href="template.csv" download>Download CSV template ↓</a><p><a href="/image-template.csv" download>Image CSV template ↓</a></p><p><a href="/visual-reasoning.zip" download>10-question example ZIP ↓</a></p><hr><p>For a two-hour test, enter 120 minutes. Each save adds a separate paper to your library.</p><button id="demo">Load sample instead</button></aside></div>`;
+ function update(){ $('local-preview').innerHTML=draft.bank.map((q,i)=>reviewDiagrams({...q,order:[0,1,2,3]},i,draft.media)).join('');$('status').textContent=draft.name+' · '+draft.bank.length+' questions available';$('count').max=draft.bank.length;$('save').disabled=false }
  update();
  $('demo').onclick=()=>{draft={name:'AFCAT-style practice',bank:parse(sample)};$('file').value='';$('count').value=30;$('minutes').value=36;update()};
  const file=$('file');
@@ -56,9 +34,9 @@ function setup(){
   const f=file.files[0];if(!f)return;
   $('save').disabled=true;
   try{
-   const bank=parse(await f.text());
+   const {bank,media}=await readUpload(f,{browserPractice:true});
    if(file!==$('file')||file.files[0]!==f)return;
-   draft={name:f.name,bank};$('count').value=bank.length;$('minutes').value=120;update();
+   draft={name:f.name,bank,media};$('count').value=bank.length;$('minutes').value=120;update();$('local-preview').querySelector('details').open=true;
   }catch(e){if(file===$('file')&&file.files[0]===f)$('status').textContent=e.message}
  };
  $('settings').onsubmit=async e=>{
@@ -95,7 +73,7 @@ function show(i){
  <div class="row examtop"><strong>QUESTION ${i+1} OF ${qs.length}</strong><output id="time"></output></div>
  <progress value="${n}" max="${qs.length}"></progress>
  <h2>${safe(q.text)}</h2>
- ${q.order.map((k,j)=>`<button class="option ${q.pick===k?'chosen':''}" onclick="choose(${k})"><b>${letters[j]}</b> ${safe(q.opts[k])}</button>`).join('')}
+ ${diagram(q.image,"Question "+(i+1),paper.media)}${examOptions(q,(k,j)=>`<button class="option ${q.pick===k?'chosen':''}" onclick="choose(${k})"><b>${letters[j]}</b> ${safe(q.opts[k]||'Select '+letters[j])}</button>`,paper.media)}
  <div class="controls"><button onclick="show(pos-1)" ${i?'':'disabled'}>← Previous</button>
  <button onclick="choose(null,true)">Clear answer</button>
  <button class="mark" onclick="markNext()">⚑ ${q.flag?'Remove flag':'Mark for Review & Next'}</button>
@@ -115,7 +93,7 @@ function advance(){if(pos+1<qs.length)show(pos+1);else{show(pos);if(timer)review
 function review(){
  const links=fn=>qs.map((q,i)=>fn(q)?`<button onclick="box.close();show(${i})">${i+1}</button>`:'').join('')||'None';
  $('summary').innerHTML=`${answered()} answered · ${qs.length-answered()} unanswered. Timer running.
- <br><b>Flagged</b><br>${links(q=>q.flag)}<br><b>Unanswered</b><br>${links(q=>q.pick===null)}`;
+ <br><b>Flagged</b><br>${links(q=>q.flag)}<br><b>Unanswered</b><br>${links(q=>q.pick===null)}${qs.some(q=>q.image||q.optionImages)?qs.map((q,i)=>reviewDiagrams(q,i,paper.media)).join(''):''}`;
  box.showModal();
 }
 // Hosted practice is private to this browser profile. Local Node keeps its database.
@@ -156,18 +134,18 @@ async function archive(attempts){
 async function openRecord(id,mode){
  try{
  const r=await read(id);
- if(mode===1)return results(r);
+ if(mode===1){if(r.paperId)r.media=(await read(r.paperId))?.media;return results(r)}
  if(mode===2){paper=r;return ready()}
- app.innerHTML=`<section><button onclick="archive(0)">← Saved papers</button><h1>${safe(r.name)}</h1>${r.bank.map((q,i)=>`<article><b>${i+1}. ${safe(q.text)}</b>${q.opts.map((v,j)=>`<div class="${j===q.key?'good':''}">${letters[j]}. ${safe(v)} ${j===q.key?'✓ Correct':''}</div>`).join('')}</article>`).join('')}</section>`;
+ app.innerHTML=`<section><button onclick="archive(0)">← Saved papers</button><h1>${safe(r.name)}</h1>${r.bank.map((q,i)=>`<article><b>${i+1}. ${safe(q.text)}</b>${diagram(q.image,'Question '+(i+1),r.media)}${q.opts.map((v,j)=>`<div class="${j===q.key?'good':''}">${letters[j]}. ${safe(v)} ${diagram(q.optionImages?.[j],'Option '+letters[j],r.media)} ${j===q.key?'✓ Correct':''}</div>`).join('')}${q.explanation?'<p>'+safe(q.explanation)+'</p>':''}</article>`).join('')}</section>`;
  }catch{alert('Could not open record. Please retry.')}
 }
 let pending;
 function finish(timeout){
  if(!timer)return;
- clearInterval(timer);timer=null;box.close();
+ clearInterval(timer);timer=null;box.close();$('diagram-viewer')?.close();
  const {name,count,minutes,plus,minus}=paper;
  pending={id:Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join(''),name,count,minutes,plus,minus,qs,paperId:paper.id||null,timeout:timeout||Date.now()>=end,seconds:Math.min(minutes*60,Math.floor((Date.now()-started)/1000))};
- results(pending);saveAttempt();
+ results({...pending,media:paper.media});saveAttempt();
 }
 async function saveAttempt(){
  const el=$('receipt');el.textContent='Saving attempt…';
@@ -180,13 +158,16 @@ function results(r){
  <h1>Score &nbsp; ${+(correct*r.plus-wrong*r.minus).toFixed(2)} / ${+(r.count*r.plus).toFixed(2)}</h1>
  <div class="bank row"><b>${correct} correct</b><b>${wrong} wrong</b><b>${r.count-correct-wrong} skipped</b><b>${clock(r.seconds)} used</b></div>
  <p id="receipt"></p><div class="row">${homeButton}<button onclick="archive(1)">Attempt history</button><button onclick="print()">Print results</button><button class="primary" onclick="${(typeof r.paperId==="string"&&/^[a-f0-9-]{36}$/.test(r.paperId))?"openRecord('"+r.paperId+"',2)":"paper=demoPaper;ready()"}">Try again</button></div></section>
- <section><h2>Answer review · ${safe(r.name)}</h2>${r.qs.map((q,i)=>`<article><b>${i+1}. ${safe(q.text)}</b> ${q.flag?'⚑':''}
+ <section><h2>Answer review · ${safe(r.name)}</h2>${r.qs.map((q,i)=>`<article><b>${i+1}. ${safe(q.text)}</b> ${q.flag?'⚑':''}${diagram(q.image,'Question '+(i+1),r.media)}
  <p>${q.pick===null?'Skipped · 0':q.pick===q.key?'Correct · +'+r.plus:'Wrong · −'+r.minus}</p>
- ${q.order.map((k,j)=>`<div class="${k===q.key?'good':k===q.pick?'bad':''}">${letters[j]}. ${safe(q.opts[k])} ${k===q.pick?' • Your answer':''} ${k===q.key?' ✓ Correct':''}</div>`).join('')}</article>`).join('')}</section>`;
+ ${q.order.map((k,j)=>`<div class="${k===q.key?'good':k===q.pick?'bad':''}">${letters[j]}. ${safe(q.opts[k])} ${diagram(q.optionImages?.[k],'Option '+letters[j],r.media)} ${k===q.pick?' • Your answer':''} ${k===q.key?' ✓ Correct':''}</div>`).join('')}${q.explanation?'<p>'+safe(q.explanation)+'</p>':''}</article>`).join('')}</section>`;
  window.scrollTo(0,0);
 }
 window.onbeforeunload=e=>{if(timer||pending){e.preventDefault();e.returnValue=''}};
 async function boot(){
+ const [core,upload,view]=await Promise.all([import('./core.js'),import('./upload.js'),import('./media-view.js')]);
+ parse=core.parseCsv;readUpload=upload.readUpload;({diagram,examOptions,reviewDiagrams}=view);
+ demoPaper={name:'AFCAT-style practice',bank:parse(sample),count:30,minutes:36,plus:3,minus:1};paper=demoPaper;
  if(hosted)document.querySelector('nav span').textContent='Saved in this browser only';
  try{const last=(await api('/api/list')).find(x=>x.kind==='paper');if(last)paper=await read(last.id);home()}
  catch(error){if(hosted){saved=false;home();return}app.innerHTML='<section><h1>Unable to load Flight Deck</h1><p>'+safe(error.message)+'</p><p>For a local copy, run npm start and open its local address. For a hosted copy, check the deployment settings.</p><button onclick="boot()">Retry</button></section>'}

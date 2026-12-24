@@ -10,16 +10,19 @@
     "prestart": "node scripts/vendor.mjs",
     "start": "node --env-file-if-exists=.env server.js",
     "pretest": "node scripts/vendor.mjs",
-    "test": "node --test tests/core.test.js tests/api.test.js tests/migration.test.js",
+    "test": "node --test tests/core.test.js tests/api.test.js tests/migration.test.js tests/visual.test.js",
     "pretest:browser": "node scripts/vendor.mjs",
     "test:browser": "node --test tests/browser.test.js",
     "build": "node scripts/check.mjs"
   },
   "devDependencies": {
-    "ws": "https://registry.npmjs.org/ws/-/ws-8.21.0.tgz"
+    "@electric-sql/pglite": "^0.6.4",
+    "ws": "^8.23.0"
   },
   "dependencies": {
+    "@zip.js/zip.js": "^2.28.1",
     "d3-path": "https://registry.npmjs.org/d3-path/-/d3-path-3.1.0.tgz",
-    "d3-shape": "https://registry.npmjs.org/d3-shape/-/d3-shape-3.2.0.tgz"
+    "d3-shape": "https://registry.npmjs.org/d3-shape/-/d3-shape-3.2.0.tgz",
+    "sharp": "^0.35.6"
   }
 }
