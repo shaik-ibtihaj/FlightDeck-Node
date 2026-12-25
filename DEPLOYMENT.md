@@ -12,7 +12,7 @@ The source backup is `.backups/before-supabase-upgrade.zip`. Original SQLite fil
 
 1. Review the working tree and the backup. Do not reset, clean or force-checkout it.
 2. Run `npm.cmd ci`, `npm.cmd test`, `npm.cmd run build`, and `npm.cmd run test:browser` in a normal local terminal. Resolve any actual application failures.
-3. Configure a disposable Supabase project using SETUP.md. Apply migrations 001 through 003 to a new database, or 003 to an existing Flight Deck test database. Run `supabase/tests/security.sql` as a complete transaction.
+3. Configure a disposable Supabase project using SETUP.md. Apply migrations 001 through 004 to a new database, or apply the missing migrations in order to an existing Flight Deck test database. Run `supabase/tests/security.sql` as a complete transaction.
 4. Complete the hosted acceptance checks in [TESTING.md](TESTING.md#hosted-acceptance). The local browser, PostgreSQL, PostgREST and Vercel packaging checks are recorded there.
 
 ## Prepare a review branch

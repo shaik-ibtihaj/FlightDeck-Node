@@ -14,7 +14,7 @@ The visual-question regression suite runs all three migrations in an in-memory P
 
 ## Hosted acceptance
 
-1. In an authorized test project, apply migration 003 and run the rollback-only SQL checks from SETUP.md. Confirm the preview uses the test project's URL and publishable key.
+1. In an authorized test project, apply the missing migrations through 004 and run the rollback-only SQL checks from SETUP.md. Confirm the preview uses the test project's URL and publishable key.
 2. Use the same approved preview origin for `APP_URL`, the browser URL and the Supabase callback allowlist. Sign in with two Google test identities using separate browser profiles.
 3. As the first identity, upload the sample ZIP, preview a diagram, save the paper, start an exam and record a correct choice. Resume on another browser or physical phone, submit, and open the result from history. Confirm the selection and diagrams persist.
 4. Copy one diagram's `/api/media/…` path. Confirm the owner receives an image, the second identity receives a 404, and a signed-out browser receives a 401. As the owner, delete the source test paper and verify the attempt still displays the diagram.

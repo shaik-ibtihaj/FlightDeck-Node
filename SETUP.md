@@ -16,8 +16,9 @@ In Supabase **SQL Editor**, run these files in order, one complete file at a tim
 1. `supabase/migrations/001_schema.sql`
 2. `supabase/migrations/002_operations.sql`
 3. `supabase/migrations/003_visual_questions.sql`
+4. `supabase/migrations/004_question_validation.sql`
 
-An existing Flight Deck database with 001 and 002 installed needs only 003. Private image storage and its policies are described in [Visual question papers](VISUAL_QUESTIONS.md).
+On an existing Flight Deck database, apply only the missing migrations in order. Private image storage and its policies are described in [Visual question papers](VISUAL_QUESTIONS.md).
 
 Each migration runs in a transaction. Apply each once; do not repeatedly paste it after success. Record the migration application in your project change log. On an existing project, inspect for conflicting table/function names before applying. These are additive migrations for Flight Deck's new relational schema, not a conversion of another application's tables.
 

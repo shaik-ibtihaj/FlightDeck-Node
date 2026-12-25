@@ -2,52 +2,38 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
-import {ZipReader,ZipWriter,TextReader,Uint8ArrayReader,Uint8ArrayWriter,TextWriter} from '@zip.js/zip.js';
+import {ZipWriter,TextReader,Uint8ArrayWriter} from '@zip.js/zip.js';
 import {PGlite} from '@electric-sql/pglite';
 import sharp from 'sharp';
 import {parseCsv,validatePaper} from '../public/core.js';
 import {inspectImage} from '../public/media-format.js';
 import {readUpload} from '../public/upload.js';
 import {validateMedia} from '../lib/media.js';
+import {expectedSample,samples} from './sample-papers.js';
 
 const read=path=>readFileSync(path,'utf8');
 async function sample(){
- const zip=new ZipReader(new Uint8ArrayReader(readFileSync('public/visual-reasoning.zip')),{useWebWorkers:false});
- try{
-  const entries=await zip.getEntries(),media={},ids=new Map();
-  const bank=parseCsv(await entries.find(e=>e.filename==='questions.csv').getData(new TextWriter()));
-  for(const entry of entries.filter(e=>e.filename.startsWith('images/'))){
-   const bytes=Buffer.from(await entry.getData(new Uint8ArrayWriter()));
-   const hash=createHash('sha256').update(bytes).digest('hex');
-   ids.set(entry.filename,hash);media[hash]={data:bytes.toString('base64'),type:inspectImage(bytes)};
-  }
-  for(const q of bank){
-   if(q.image){assert.ok(ids.has(q.image));q.image=ids.get(q.image)}
-   if(q.optionImages)q.optionImages=q.optionImages.map(ref=>{if(!ref)return '';assert.ok(ids.has(ref));return ids.get(ref)});
-  }
-  assert.deepEqual(new Set(Object.keys(media)),new Set(bank.flatMap(q=>[q.image,...q.optionImages].filter(Boolean))));
-  const paper=validatePaper({bank,name:'Visual reasoning',count:bank.length,minutes:20,plus:3,minus:1});
-  await validateMedia(media,bank);
-  return {...paper,media};
- }finally{await zip.close()}
+ const {file}=samples[2],{bank,media}=await expectedSample(file,readFileSync('public/'+file));
+ const paper=validatePaper({bank,name:'Mixed practice',count:bank.length,minutes:20,plus:3,minus:1});
+ await validateMedia(media,bank);
+ return {...paper,media};
 }
 
-test('Visual sample has ten questions with four distinct, decodable figure-only answers each',async()=>{
- const {bank}=await sample();
- assert.deepEqual(bank.map(q=>q.key),[2,2,1,3,3,1,2,2,3,2]);
- for(const q of bank){
-  assert.ok(q.explanation);
-  assert.deepEqual(q.opts,['','','','']);
-  assert.equal(q.optionImages.length,4);
-  assert.ok(q.optionImages.every(Boolean));
-  assert.equal(new Set(q.optionImages).size,4);
- }
- assert.ok(bank.some(q=>!q.text&&q.image&&q.optionImages));
- assert.ok(bank.some(q=>q.text&&!q.image&&q.optionImages));
- const header='question,A,B,C,D,answer,question_image';
- assert.throws(()=>parseCsv(header+',question_image\n,,,,,A,,'));
- assert.throws(()=>parseCsv(header+'\n,a,b,c,d,A,'));
- assert.throws(()=>parseCsv(header+'\nq,a,b,c,d,A,https://example.org/q.png'));
+test('Mixed sample covers text, image and combined options across all thirty complete questions',async()=>{
+ const {bank,media}=await sample();
+ assert.equal(bank.map(q=>'ABCD'[q.key]).join(''),samples[2].answers);
+ assert.equal(bank.length,30);
+ assert.ok(bank.every(q=>q.text&&q.explanation&&q.opts.length===4));
+ assert.ok(bank.slice(0,15).every(q=>!q.image&&!q.optionImages&&q.opts.every(Boolean)));
+ assert.ok(bank.slice(15,20).every(q=>q.opts.every(v=>v==='')&&q.optionImages.every(Boolean)));
+ assert.ok(bank.slice(20,25).every(q=>q.image&&!q.optionImages&&q.opts.every(Boolean)));
+ assert.ok(bank[25].optionImages.every(Boolean)&&!bank[25].image);
+ assert.ok(bank[26].image&&bank[26].opts.every(Boolean));
+ assert.ok(bank[27].image&&bank[27].optionImages.every(Boolean));
+ assert.deepEqual(bank[28].opts.map(Boolean),[true,false,true,true]);
+ assert.deepEqual(bank[28].optionImages.map(Boolean),[false,true,true,false]);
+ assert.ok(bank[29].image&&bank[29].opts.every(Boolean)&&bank[29].optionImages.every(Boolean));
+ assert.equal(Object.keys(media).length,36);
 });
 
 test('ZIP intake rejects missing references, misplaced files, duplicate CSVs and size limits before saving',async()=>{
@@ -57,20 +43,24 @@ test('ZIP intake rejects missing references, misplaced files, duplicate CSVs and
   for(const [name,text] of files)await writer.add(name,new TextReader(text));
   return new File([await writer.close()],'paper.zip');
  }
- await assert.rejects(readUpload(await pack([['questions.csv',csv]])),/Missing diagram/);
+ await assert.rejects(readUpload(await pack([['questions.csv',csv]])),/Question 1: The question image could not be found/);
  await assert.rejects(readUpload(await pack([['nested/questions.csv',csv]])),/root CSV/);
  await assert.rejects(readUpload(await pack([['one.csv',csv],['two.csv',csv]])),/exactly one/);
  await assert.rejects(readUpload(await pack([['questions.csv',csv],['images/q.png','x'.repeat(500001)]])),/500 KB/);
  await assert.rejects(readUpload(new File([new Uint8Array(3000001)],'paper.zip')),/3 MB/);
+ const missingOption='question,A,B,C,D,answer,option_b_image\nLook,a,,c,d,B,images/b.png';
+ await assert.rejects(readUpload(await pack([['questions.csv',missingOption]])),/Question 1: The image for Option B could not be found/);
+ await assert.rejects(readUpload(await pack([['questions.csv',missingOption],['images/b.png','broken']])),/Question 1: The image for Option B .* cannot be read/);
+ await assert.rejects(readUpload(new File([Uint8Array.of(0xff)],'bad.csv')),/UTF-8/);
  const valid='question,A,B,C,D,answer\nOK,a,b,c,d,C';
  assert.equal((await readUpload(await pack([['questions.csv',valid]]))).bank[0].key,2);
  const repeated='question,A,B,C,D,answer,option_a_image\nChoose,,b,c,d,A,images/q1.png\nChoose,,b,c,d,A,images/q2.png';
  assert.equal(parseCsv(repeated).length,2);
  const mixed='question,A,B,C,D,answer,option_a_image,option_b_image\nChoose,,Caption,c,d,B,images/a.png,images/b.png';
  assert.deepEqual(parseCsv(mixed)[0].opts,['','Caption','c','d']);
- assert.throws(()=>parseCsv(mixed.replace('images/a.png','')),/option A/);
+ assert.throws(()=>parseCsv(mixed.replace('images/a.png','')),/Row 2: Option A is missing/);
  const legacy=valid+'\nOK,A,a,c,d,B';
- assert.equal((await readUpload(new File([legacy],'legacy.csv'),{browserPractice:true})).bank.length,2);
+ await assert.rejects(readUpload(new File([legacy],'legacy.csv')),/Row 3: Options A and B are identical/);
  const selected=Array.from({length:129},(_,i)=>['images/image'+i+'.png','']);
  await assert.rejects(readUpload(await pack(selected)),/128 ZIP entries/);
 });
@@ -105,17 +95,42 @@ test('PostgreSQL migration upgrades existing data, enforces RLS, rolls back fail
    bank:parseCsv('question,A,B,C,D,answer\nHow many days in a week?,Five,Six,Seven,Eight,C')};
   await rpc('fd_save_paper',[legacy,textPaper]);
   const legacyAttempt=randomUUID();await rpc('fd_start_attempt',[legacyAttempt,legacy]);
+  const visualOnly={...data,count:1,bank:[data.bank[15]],media:undefined};
+  await assert.rejects(rpc('fd_save_paper',[paper,visualOnly]),/Four distinct nonempty options are required/);
   await db.exec('reset role');await db.exec(read('supabase/migrations/003_visual_questions.sql'));
+  await db.exec(read('supabase/migrations/004_question_validation.sql'));
   await db.exec(read('supabase/tests/security.sql'));
   await db.exec('set role authenticated');await identity(owner);
   assert.equal((await rpc('fd_start_attempt',[legacyAttempt,legacy])).snapshot[0].text,textPaper.bank[0].text);
+  for(const {file,answers} of samples.slice(0,2)){
+   const {bank}=await expectedSample(file,readFileSync('public/'+file));
+   const csvId=randomUUID();
+   await rpc('fd_save_paper',[csvId,{...textPaper,name:file,count:bank.length,bank}]);
+   const {rows}=await db.query('select question_text,correct_answer,explanation from public.questions where paper_id=$1 order by question_order',[csvId]);
+   assert.deepEqual(rows.map(q=>q.question_text),bank.map(q=>q.text));
+   assert.deepEqual(rows.map(q=>q.explanation),bank.map(q=>q.explanation));
+   assert.equal(rows.map(q=>'ABCD'[q.correct_answer]).join(''),answers);
+   for(const wrong of [false,true]){
+    const csvAttemptId=randomUUID(),active=await rpc('fd_start_attempt',[csvAttemptId,csvId]);
+    const picks=active.snapshot.map((q,i)=>({pick:wrong&&i===0?(q.key+1)%4:q.key,flag:false,seconds:1}));
+    assert.equal((await rpc('fd_progress',[csvAttemptId,picks,1,0,true])).total_score,bank.length*3-(wrong?4:0));
+   }
+  }
   await rpc('fd_save_paper',[paper,data]);
+  const duplicate=structuredClone(data.bank[15]);
+  duplicate.optionImages[3]=duplicate.optionImages[0];
+  await assert.rejects(rpc('fd_save_paper',[paper,{...visualOnly,bank:[duplicate]}]),/Question 1: Options A and D are identical/);
+  duplicate.optionImages[3]='';
+  await assert.rejects(rpc('fd_save_paper',[paper,{...visualOnly,bank:[duplicate]}]),/Question 1: Option D is missing/);
+  const imagePromptBank=structuredClone(data.bank);
+  imagePromptBank[15].text='';
+  await rpc('fd_save_paper',[paper,{...data,bank:imagePromptBank,media:undefined}]);
   const count=Object.keys(data.media).length;
   assert.equal(await mediaCount(),count);
   await rpc('fd_save_paper',[paper,{...data,media:undefined,description:'Edited after reopening'}]);
   const saved=(await db.query('select option_a,option_b,option_c,option_d,option_images from public.questions where paper_id=$1 order by question_order',[paper])).rows;
   assert.deepEqual(saved.map(q=>[q.option_a,q.option_b,q.option_c,q.option_d]),data.bank.map(q=>q.opts));
-  assert.deepEqual(saved.map(q=>q.option_images),data.bank.map(q=>q.optionImages));
+  assert.deepEqual(saved.map(q=>q.option_images),data.bank.map(q=>q.optionImages??null));
   assert.equal(await mediaCount(),count);
   const invalid={...data,media:{...data.media},bank:data.bank.map(q=>({...q}))};
   invalid.bank[0].image='f'.repeat(64);
@@ -138,7 +153,7 @@ test('PostgreSQL migration upgrades existing data, enforces RLS, rolls back fail
   await assert.rejects(db.query('delete from public.exam_media'),/permission denied/);
   await identity(owner);
   const answers=active.snapshot.map((q,i)=>({pick:i===0?(q.key+1)%4:q.key,flag:i===0,seconds:2}));
-  const result=await rpc('fd_progress',[attempt,answers,2,0,true]);assert.equal(result.total_score,26);
+  const result=await rpc('fd_progress',[attempt,answers,2,0,true]);assert.equal(result.total_score,86);
   await rpc('fd_save_paper',[paper,textPaper]);await rpc('fd_delete_paper',[paper]);
   assert.equal(await mediaCount(),count);
   const [hash,asset]=Object.entries(data.media)[0];

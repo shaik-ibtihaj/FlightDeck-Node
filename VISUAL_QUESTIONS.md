@@ -2,17 +2,19 @@
 
 ## Configure an existing Supabase project
 
-1. Confirm migrations 001 and 002 are already installed. Open the SQL Editor for your test project and run the complete `supabase/migrations/003_visual_questions.sql` migration once. A new project needs 001, 002 and 003 in order.
+1. Apply migrations 001 through 004 in order on a new project. On an existing project, apply the missing migrations in order. A project already using visual questions only needs `supabase/migrations/004_question_validation.sql`.
 2. Keep the existing Google provider, redirect URLs, application origin and publishable key. This feature requires **zero new environment variables**.
 3. Test with two accounts before releasing the updated app and migration together. Save a ZIP as the first user. Copy a diagram URL and open it as the second user. The first user should receive an image and the second a 404. An anonymous request should receive a 401.
 
-The migration adds nullable image references to questions and creates `public.exam_media`. The table stores binary images in PostgreSQL. RLS restricts reads to the owner and table grants deny direct client writes. Saving a paper and attaching its images is a single transaction. When an attempt starts, it gets one copy of each distinct diagram it uses. Historical results survive editing or deleting the source paper. Deleting an attempt removes its copies. Allow for this per-attempt usage when planning database capacity.
+Migration 003 adds nullable image references to questions and creates `public.exam_media`. Migration 004 reports invalid questions and options by number and letter. If a deployment reports “Four distinct nonempty options are required” for figure-only choices, that deployment is still running the text-only validator from migration 002. Apply the missing migrations to enable visual saves.
+
+The media table stores binary images in PostgreSQL. RLS restricts reads to the owner and table grants deny direct client writes. Saving a paper and attaching its images is a single transaction. When an attempt starts, it gets one copy of each distinct diagram it uses. Historical results survive editing or deleting the source paper. Deleting an attempt removes its copies. Allow for this per-attempt usage when planning database capacity.
 
 The migration contains the complete access policies. No Storage bucket, public image hosting, service-role key or filesystem volume is needed. The application serves each private image through a same-origin authenticated route. Its response uses `Cache-Control: no-store`. [Supabase row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security)
 
 ## Prepare an upload
 
-Use **Upload Questions** to download the standard CSV, the image CSV template or the working ten-question ZIP. The ZIP contains the actual images referenced by the image template. You can also try all three from public browser practice.
+Use **Upload Questions** to download the CSV template with two examples, the 30-question AFCAT-style practice CSV, or the 30-question mixed ZIP. The mixed ZIP contains the CSV and all its diagrams. Open **How to prepare and upload question papers** beside the form for examples and troubleshooting. All three downloads are also available in public browser practice.
 
 Keep `question,A,B,C,D,answer`. The optional columns are `explanation`, `question_image`, `option_a_image`, `option_b_image`, `option_c_image` and `option_d_image`. A prompt or an option may have text, an image, or both. Each of the four options must be distinct. Use its original letter for the answer. Provide a text description alongside diagrams when the question permits it.
 
@@ -44,7 +46,9 @@ npm.cmd run test:browser
 npm.cmd start
 ```
 
-Open `http://localhost:3000/practice` for local browser practice. To use a disposable Supabase project, follow SETUP.md, apply migration 003 and open the configured application origin. If Edge is installed elsewhere, set `BROWSER_PATH` to the path of your Chromium-family browser before running the browser suite.
+Open `http://localhost:3000/practice` for local browser practice. To use a disposable Supabase project, follow SETUP.md and open the configured application origin. If Edge is installed elsewhere, set `BROWSER_PATH` to the path of your Chromium-family browser before running the browser suite.
+
+Run `python scripts/make-visual-sample.py` with Pillow to regenerate the mixed ZIP and synchronize the built-in practice data from `public/sample.csv`.
 
 The test suite executes the actual migrations and existing security SQL in an in-memory PostgreSQL engine with a minimal Supabase Auth schema. Separate browser tests exercise the real interface and Node handler against a Supabase HTTP test double. Hosted OAuth, hosted PostgREST and Vercel deployment require a separate integration check.
 

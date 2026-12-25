@@ -1,7 +1,14 @@
-import {parseCsv,validateQuestions,imagePath} from './core.js';
+import {parseCsv,validateQuestions,imagePath,LIMITS} from './core.js';
 import {mediaLimits as limit,inspectImage,refsOf} from './media-format.js';
 
 const decoder=new TextDecoder('utf-8',{fatal:true});
+function decodeCsv(bytes){
+ try{return decoder.decode(bytes)}catch{throw Error('Save the question file as a UTF-8 CSV and upload it again.')}
+}
+async function fileBytes(file){
+ try{return new Uint8Array(await file.arrayBuffer())}
+ catch{throw Error('The file could not be read. Download it fully or save it locally, then select it again.')}
+}
 async function bytesOf(entry){
  let length=0;
  const chunks=[];
@@ -26,16 +33,17 @@ async function readDiagram(bytes,name){
  });
  return {id,asset:{type,data}};
 }
-export async function readUpload(file,{browserPractice=false}={}){
+export async function readUpload(file){
  if(/\.csv$/i.test(file.name)){
-  if(file.size>1_000_000)throw Error('CSV files must be 1 MB or smaller.');
-  const bank=parseCsv(await file.text(),{browserPractice});
+  if(file.size>LIMITS.bytes)throw Error('CSV files must be 1 MB or smaller.');
+  const bank=parseCsv(decodeCsv(await fileBytes(file)));
   if(bank.some(q=>refsOf(q).length))throw Error('Put the CSV and its images folder together in a ZIP file.');
   return {bank,media:{}};
  }
- if(!/\.zip$/i.test(file.name)||file.size>limit.archive)throw Error('Choose a CSV or a ZIP of up to 3 MB.');
- const {ZipReader,BlobReader}=await import('./vendor/zip-native.js');
- const reader=new ZipReader(new BlobReader(file),{strictness:'strict',useWebWorkers:false});
+ if(!/\.zip$/i.test(file.name))throw Error('Choose a .csv or .zip file.');
+ if(file.size>limit.archive)throw Error('The ZIP is larger than 3 MB. Reduce the image sizes and compress the paper again.');
+ const {ZipReader,Uint8ArrayReader}=await import('./vendor/zip-native.js');
+ const reader=new ZipReader(new Uint8ArrayReader(await fileBytes(file)),{strictness:'strict',useWebWorkers:false});
  const images=new Map(),names=new Set(),media={};
  let csv,expanded=0,imageBytes=0;
  try{
@@ -49,10 +57,11 @@ export async function readUpload(file,{browserPractice=false}={}){
    const isCsv=/^[\w -][\w .-]{0,120}\.csv$/i.test(name);
    if(entry.directory||(!isCsv&&!(name.startsWith('images/')&&imagePath(name))))throw Error('Use one root CSV and files directly in images/.');
    expanded+=entry.uncompressedSize;
-   if(expanded>limit.expanded||entry.uncompressedSize>(isCsv?1_000_000:limit.file))throw Error('ZIP exceeds 3 MB expanded, 1 MB per CSV or 500 KB per diagram.');
+   if(expanded>limit.expanded)throw Error('The ZIP exceeds 3 MB when unpacked. Reduce the total file size.');
+   if(entry.uncompressedSize>(isCsv?LIMITS.bytes:limit.file))throw Error(name+(isCsv?' exceeds 1 MB.':' exceeds 500 KB. Resize this image and compress the paper again.'));
    if(isCsv){
     if(csv!==undefined)throw Error('Include exactly one CSV in the ZIP.');
-    csv=decoder.decode(await bytesOf(entry));
+    csv=decodeCsv(await bytesOf(entry));
    }else{
     imageBytes+=entry.uncompressedSize;
     if(imageBytes>limit.images)throw Error('Diagrams must total 2 MB or less.');
@@ -60,20 +69,24 @@ export async function readUpload(file,{browserPractice=false}={}){
    }
   }
   if(csv===undefined)throw Error('The ZIP is missing its root CSV.');
-  const bank=parseCsv(csv),paths=new Map();
-  for(const q of bank)for(const ref of refsOf(q)){
-   const path=ref.startsWith('images/')?ref:'images/'+ref;
-   if(!images.has(path))throw Error('Missing diagram: '+path);
-   paths.set(path,'');
-  }
-  if(paths.size!==images.size)throw Error('Remove diagrams that are not referenced in the CSV.');
-  for(const path of paths.keys()){
+  const bank=parseCsv(csv),references=new Map(),ids=new Map();
+  const pathOf=ref=>ref.startsWith('images/')?ref:'images/'+ref;
+  bank.forEach((q,i)=>[q.image,...(q.optionImages??[])].forEach((ref,j)=>{
+   if(!ref)return;
+   const path=pathOf(ref),label=j?`The image for Option ${'ABCD'[j-1]}`:'The question image';
+   const context=`Question ${i+1}: ${label}`;
+   if(!images.has(path))throw Error(`${context} could not be found. Add ${path} or fix its spelling and letter case in the CSV.`);
+   if(!references.has(path))references.set(path,context);
+  }));
+  const unused=[...images.keys()].find(path=>!references.has(path));
+  if(unused)throw Error(`Remove ${unused} from the ZIP or reference it in the CSV.`);
+  for(const [path,context] of references){
    try{
     const {id,asset}=await readDiagram(await bytesOf(images.get(path)),path);
-    media[id]=asset;paths.set(path,id);
-   }catch(error){throw Error(path+': '+error.message)}
+    media[id]=asset;ids.set(path,id);
+   }catch(error){throw Error(`${context} (${path}) cannot be read. Replace it with a valid PNG, JPEG or WebP. ${error.message}`)}
   }
-  const resolve=ref=>ref?paths.get(ref.startsWith('images/')?ref:'images/'+ref):'';
+  const resolve=ref=>ref?ids.get(pathOf(ref)):'';
   return {bank:validateQuestions(bank.map(q=>({...q,image:resolve(q.image),optionImages:q.optionImages?.map(resolve)}))),media};
  }finally{await reader.close()}
 }

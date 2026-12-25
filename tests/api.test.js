@@ -12,6 +12,22 @@ test('Public landing/practice are available without auth; private API and old sh
  const root=await guest.send('/');assert.match(root.headers.get('content-security-policy'),/script-src-attr 'none'/);assert.match(root.headers.get('cache-control'),/no-store/);
  }finally{await s.close()}
 });
+test('Mixed ZIP and both CSVs are served publicly, with old ZIP links resolving to the replacement',async()=>{
+ const s=await testServer();
+ try{
+  const guest=s.client('');
+  for(const [path,type] of [['/template.csv','text/csv'],['/sample.csv','text/csv'],['/mixed-question-paper.zip','application/zip']]){
+   const response=await guest.send(path);
+   assert.equal(response.status,200);
+   assert.ok(response.headers.get('content-type').startsWith(type));
+   assert.match(response.headers.get('cache-control'),/no-store/);
+  }
+  const old=await guest.send('/visual-reasoning.zip');
+  assert.equal(old.status,302);
+  assert.equal(old.headers.get('location'),'/mixed-question-paper.zip');
+  assert.equal((await guest.send('/image-template.csv')).status,404);
+ }finally{await s.close()}
+});
 test('Public footers link to a directly accessible privacy policy without contacting Supabase',async()=>{
  const s=await testServer();
  try{

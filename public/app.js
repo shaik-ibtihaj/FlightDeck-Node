@@ -1,3 +1,4 @@
+import {sampleDownloads,uploadHelp} from './upload-help.js';
 import {escapeHtml as e,validatePaper,statistics,clock,Outbox} from './core.js';
 
 import {refsOf} from './media-format.js';
@@ -88,7 +89,7 @@ function filterPapers(){
 }
 function uploadView(){
  const draft=S.editor||{id:crypto.randomUUID(),name:'',description:'',subject:'',count:30,minutes:S.profile.preferences?.minutes||36,plus:S.profile.preferences?.plus||3,minus:S.profile.preferences?.minus??1,bank:[]};S.editor=draft;
- app.innerHTML=heading(draft.editing?'Edit question paper':'Upload questions','Preview your questions and configure your examination before saving.')+`<div class="layout"><section><form id="paper-form"><label>Question paper (CSV or ZIP)<input id="csv-file" type="file" accept=".csv,.zip"></label><div id="upload-status" role="status" class="notice">${draft.uploadError?'Select a valid file to replace the rejected upload.':draft.bank.length?`${draft.bank.length} questions ready to save.`:'Choose a CSV (1 MB) or a ZIP (3 MB), up to 500 questions.'}</div><div class="fields"><label class="full">Examination name<input name="name" required maxlength="180" value="${e(draft.name)}"></label><label>Subject<input name="subject" maxlength="100" value="${e(draft.subject)}"></label><label>Questions to draw<input name="count" type="number" min="1" max="500" required value="${e(draft.count)}"></label><label>Duration in minutes<input name="minutes" type="number" min="1" max="1440" required value="${e(draft.minutes)}"></label><label>Marks per correct answer<input name="plus" type="number" min="0.01" max="10000" step="0.01" required value="${e(draft.plus)}"></label><label>Penalty per wrong answer<input name="minus" type="number" min="0" max="10000" step="0.01" required value="${e(draft.minus)}"></label><label class="full">Description<textarea name="description" maxlength="2000">${e(draft.description)}</textarea></label></div><p id="paper-error" class="error" role="alert"></p><div class="actions"><button class="primary" type="submit" ${draft.uploadError||draft.uploadPending?'disabled':''}>Save question paper</button>${btn('preview-editor','Preview all questions')}</div></form></section><section><h2>Prepare your paper</h2><p>Use the original Flight Deck CSV columns:</p><code>question,A,B,C,D,answer</code><p>You can include an optional <code>explanation</code>. For diagrams, put the CSV and an <code>images/</code> folder in one ZIP. The image template shows all five optional image columns. Each PNG, JPEG or WebP can be up to 500 KB, with 2 MB of images per paper. Put the original correct letter A–D in the answer column. Quote fields containing commas or line breaks.</p><a class="button" href="/template.csv" download>Download CSV template ↓</a> <a class="button" href="/image-template.csv" download>Image CSV template ↓</a> <a class="button" href="/visual-reasoning.zip" download>10-question example ZIP ↓</a><p class="notice">Questions and options shuffle when you start. A saved attempt keeps its own snapshot, so editing or deleting this paper will not change past results.</p><div id="question-count"></div></section></div><section><h2>Question editor</h2><p>Edit the questions below. Changes are validated when saving.</p><div id="question-editor"></div></section>`;editorQuestions();
+ app.innerHTML=heading(draft.editing?'Edit question paper':'Upload questions','Preview your questions and configure your examination before saving.')+`<div class="layout"><section><form id="paper-form"><label>Question paper (CSV or ZIP)<input id="csv-file" type="file" accept=".csv,.zip" aria-describedby="upload-status" ${draft.uploadError?'aria-invalid="true"':''}></label><div id="upload-status" role="status" class="notice">${draft.uploadError?'Select a valid file to replace the rejected upload.':draft.bank.length?`${draft.bank.length} questions ready to save.`:'Choose a CSV (1 MB) or a ZIP (3 MB), up to 500 questions.'}</div><div class="fields"><label class="full">Examination name<input name="name" required maxlength="180" value="${e(draft.name)}"></label><label>Subject<input name="subject" maxlength="100" value="${e(draft.subject)}"></label><label>Questions to draw<input name="count" type="number" min="1" max="500" required value="${e(draft.count)}"></label><label>Duration in minutes<input name="minutes" type="number" min="1" max="1440" required value="${e(draft.minutes)}"></label><label>Marks per correct answer<input name="plus" type="number" min="0.01" max="10000" step="0.01" required value="${e(draft.plus)}"></label><label>Penalty per wrong answer<input name="minus" type="number" min="0" max="10000" step="0.01" required value="${e(draft.minus)}"></label><label class="full">Description<textarea name="description" maxlength="2000">${e(draft.description)}</textarea></label></div><p id="paper-error" class="error" role="alert"></p><div class="actions"><button class="primary" type="submit" ${draft.uploadError||draft.uploadPending?'disabled':''}>Save question paper</button>${btn('preview-editor','Preview all questions')}</div></form></section><section><h2>Sample papers</h2>${sampleDownloads}${uploadHelp}<p class="notice">Questions and options shuffle when you start. A saved attempt keeps its own snapshot, so editing or deleting this paper will not change past results.</p></section></div><section><h2>Question editor</h2><p>Edit the questions below. Changes are validated when saving.</p><div id="question-editor"></div></section>`;editorQuestions();
 }
 function editorQuestions(){
  const {bank,media}=S.editor;
@@ -106,14 +107,26 @@ function editorQuestions(){
 function preview(bank,title='Question preview',media=S.editor?.media){
  $('preview-title').textContent=title;$('preview-content').innerHTML=bank.map((q,i)=>`<article class="answer-review"><h3>${i+1}. ${e(q.text)}</h3>${diagram(q.image,"Question "+(i+1),media)}${q.opts.map((v,j)=>`<div class="answer-line ${q.key===j?'correct':''}">${letters[j]}. ${e(v)} ${diagram(q.optionImages?.[j],"Option "+letters[j],media)} ${q.key===j?'✓ Correct':''}</div>`).join('')}${q.explanation?`<p>${e(q.explanation)}</p>`:''}</article>`).join('');$('preview-dialog').showModal();
 }
+function paperError(message){
+ $('paper-error').textContent=message;
+ const match=/^Question (\d+):/.exec(message);
+ const details=match&&$('question-editor').children[Number(match[1])-1];
+ if(!details)return;
+ details.open=true;
+ details.setAttribute('aria-invalid','true');
+ details.setAttribute('aria-describedby','paper-error');
+ details.querySelector('summary').focus();
+}
 async function savePaper(event){
  event.preventDefault();const form=event.target,values=Object.fromEntries(new FormData(form));
  if(S.editor.uploadPending||S.editor.uploadError)return;
- let paper;try{paper=validatePaper({...S.editor,...values})}catch(error){$('paper-error').textContent=error.message;return}
+ $('paper-error').textContent='';
+ $('question-editor').querySelectorAll('[aria-invalid=true]').forEach(node=>node.removeAttribute('aria-invalid'));
+ let paper;try{paper=validatePaper({...S.editor,...values})}catch(error){paperError(error.message);return}
  Object.assign(S.editor,paper);const payload={id:S.editor.id,paper,media:S.editor.media};queue('paper:'+payload.id,{kind:'paper',payload});
  const button=form.querySelector('[type=submit]');button.disabled=true;button.textContent='Saving…';
  try{await api('/api/papers',{method:'POST',data:payload});box.remove('paper:'+payload.id);clearMedia();S.editor=null;if(await loadData()){render('papers');toast('Question paper saved to your private library.')}}
- catch(error){if([400,403,413,415].includes(error.status))box?.remove('paper:'+payload.id);if($('paper-error'))$('paper-error').textContent=error.message;toast(error.message,true)}finally{if(button.isConnected){button.disabled=false;button.textContent='Save question paper'}}
+ catch(error){if([400,403,413,415].includes(error.status))box?.remove('paper:'+payload.id);if($('paper-error'))paperError(error.message);toast(error.message,true)}finally{if(button.isConnected){button.disabled=false;button.textContent='Save question paper'}}
 }
 async function editPaper(id,duplicate=false){
  const p=await api('/api/papers/'+id);S.editor={id:duplicate?crypto.randomUUID():p.id,name:p.title+(duplicate?' (copy)':''),description:p.description,subject:p.subject,count:p.total_questions,minutes:p.duration_minutes,plus:Number(p.positive_marks),minus:Number(p.negative_marks),bank:p.bank,editing:!duplicate};render('upload');
@@ -304,15 +317,15 @@ document.addEventListener('change',async event=>{
  if(event.target.id==='csv-file'){
   const file=event.target.files[0];if(!file)return;
   const input=event.target,draft=S.editor,button=$('paper-form').querySelector('[type=submit]');
-  draft.uploadPending=true;button.disabled=true;$('upload-status').textContent='Reading questions and diagrams…';
+  draft.uploadPending=true;button.disabled=true;input.removeAttribute('aria-invalid');$('upload-status').textContent='Reading questions and diagrams…';
   const current=()=>input.isConnected&&input.files[0]===file&&draft===S.editor;
   try{
    const result=await readUpload(file);if(!current())return;
-   clearMedia();Object.assign(draft,result,{count:result.bank.length,uploadError:false});
+   clearMedia();Object.assign(draft,result,{count:result.bank.length,uploadError:false});$('paper-error').textContent='';
    const form=$('paper-form');if(!form.elements.name.value)form.elements.name.value=file.name.replace(/\.(csv|zip)$/i,'');
    form.elements.count.value=draft.count;$('upload-status').textContent=draft.count+' valid questions ready. Review them before saving.';
    editorQuestions();$('question-editor').querySelector('details').open=true;button.disabled=false;
-  }catch(error){if(current()){draft.uploadError=true;$('upload-status').textContent=error.message}}
+  }catch(error){if(current()){draft.uploadError=true;input.setAttribute('aria-invalid','true');$('upload-status').textContent=error.message}}
   finally{if(current())draft.uploadPending=false}
  }
 });

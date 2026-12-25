@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), app=$('app'), box=$('confirmBox'), letters='ABCD';
 const safe=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-let parse,readUpload,diagram,examOptions,reviewDiagrams;
+let parse,readUpload,diagram,examOptions,reviewDiagrams,sampleDownloads,uploadHelp;
 let paper,demoPaper,saved=true;
 let qs,pos,end,timer,started;
 const homeButton='<button onclick="home()">Main menu</button>';
@@ -17,27 +17,26 @@ function setup(){
  let draft={...paper};
  app.innerHTML=`<div class="row"><h1>Upload Questions and Time</h1>${homeButton}</div>
  <div class="layout"><section><form id="settings">
- <label for="file">Question paper with answer key</label><input type="file" id="file" accept=".csv,.zip">
+ <label for="file">Question paper with answer key</label><input type="file" id="file" accept=".csv,.zip" aria-describedby="status">
  <div class="bank" id="status" role="status"></div><div id="local-preview"></div>
  <div class="fields"><label>Questions to draw<input required type="number" min="1" id="count" value="${paper.count}"></label>
  <label>Time in minutes<input required type="number" min="1" max="1440" id="minutes" value="${paper.minutes}"></label>
  <label>Marks per correct<input required type="number" min="0.01" step="0.01" id="plus" value="${paper.plus}"></label>
  <label>Penalty per wrong<input required type="number" min="0" step="0.01" id="minus" value="${paper.minus}"></label></div>
  <button class="primary" id="save">Save paper & return</button></form></section>
- <aside><h2>Prepare a paper</h2><p>Use a comma-separated CSV with these columns in order.</p><code>question,A,B,C,D,answer</code><p>Use the answer column for the correct letter. For diagrams, include the CSV and an images/ folder in a ZIP (3 MB maximum). The key stays hidden until submission.</p>
- <a href="template.csv" download>Download CSV template ↓</a><p><a href="/image-template.csv" download>Image CSV template ↓</a></p><p><a href="/visual-reasoning.zip" download>10-question example ZIP ↓</a></p><hr><p>For a two-hour test, enter 120 minutes. Each save adds a separate paper to your library.</p><button id="demo">Load sample instead</button></aside></div>`;
+ <aside><h2>Sample papers</h2>${sampleDownloads}${uploadHelp}<p>For a two-hour test, enter 120 minutes. Each save adds a separate paper to your library.</p><button id="demo">Load AFCAT-style practice</button></aside></div>`;
  function update(){ $('local-preview').innerHTML=draft.bank.map((q,i)=>reviewDiagrams({...q,order:[0,1,2,3]},i,draft.media)).join('');$('status').textContent=draft.name+' · '+draft.bank.length+' questions available';$('count').max=draft.bank.length;$('save').disabled=false }
  update();
  $('demo').onclick=()=>{draft={name:'AFCAT-style practice',bank:parse(sample)};$('file').value='';$('count').value=30;$('minutes').value=36;update()};
  const file=$('file');
  file.onchange=async()=>{
   const f=file.files[0];if(!f)return;
-  $('save').disabled=true;
+  $('save').disabled=true;file.removeAttribute('aria-invalid');
   try{
-   const {bank,media}=await readUpload(f,{browserPractice:true});
+   const {bank,media}=await readUpload(f);
    if(file!==$('file')||file.files[0]!==f)return;
    draft={name:f.name,bank,media};$('count').value=bank.length;$('minutes').value=120;update();$('local-preview').querySelector('details').open=true;
-  }catch(e){if(file===$('file')&&file.files[0]===f)$('status').textContent=e.message}
+  }catch(e){if(file===$('file')&&file.files[0]===f){file.setAttribute('aria-invalid','true');$('status').textContent=e.message}}
  };
  $('settings').onsubmit=async e=>{
   e.preventDefault();if($('save').disabled)return;
@@ -165,7 +164,8 @@ function results(r){
 }
 window.onbeforeunload=e=>{if(timer||pending){e.preventDefault();e.returnValue=''}};
 async function boot(){
- const [core,upload,view]=await Promise.all([import('./core.js'),import('./upload.js'),import('./media-view.js')]);
+ const [core,upload,view,help]=await Promise.all([import('./core.js'),import('./upload.js'),import('./media-view.js'),import('./upload-help.js')]);
+ ({sampleDownloads,uploadHelp}=help);
  parse=core.parseCsv;readUpload=upload.readUpload;({diagram,examOptions,reviewDiagrams}=view);
  demoPaper={name:'AFCAT-style practice',bank:parse(sample),count:30,minutes:36,plus:3,minus:1};paper=demoPaper;
  if(hosted)document.querySelector('nav span').textContent='Saved in this browser only';

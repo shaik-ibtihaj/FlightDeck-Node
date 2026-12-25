@@ -9,6 +9,9 @@
 .with-figure .option-selected{grid-column:1;grid-row:2;text-align:center}
 .diagram-zoom{align-self:flex-end;min-height:44px;padding:.35rem .6rem;font-size:.85rem}
 .editor-option{min-width:0}
+.upload-help summary{cursor:pointer;font-weight:600;margin:.75rem 0}
+.upload-help pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:.65rem;background:var(--soft,#eef4f8);border-radius:6px}
+.question-editor[aria-invalid=true],input[aria-invalid=true]{border-color:var(--red,#ad3838)}
 .answer-line .diagram img,.question-editor .diagram img{max-height:11rem}
 #diagram-viewer{box-sizing:border-box;width:fit-content;max-width:96vw;max-height:95dvh;padding:.8rem;overflow:auto}
 #diagram-viewer form{text-align:right;margin:0 0 .5rem}

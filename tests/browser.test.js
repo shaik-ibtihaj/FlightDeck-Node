@@ -4,8 +4,11 @@ import {spawn} from 'node:child_process';
 import {existsSync,mkdirSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
 import {resolve,sep} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {testServer} from './fixture.js';
+import {testServer,A} from './fixture.js';
 import WebSocket from 'ws';
+import {ZipWriter,TextReader,Uint8ArrayReader,Uint8ArrayWriter} from '@zip.js/zip.js';
+import {refsOf} from '../public/media-format.js';
+import {expectedSample,samples} from './sample-papers.js';
 
 const browserPath=process.env.BROWSER_PATH||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -88,109 +91,166 @@ test('Real browser: public landing, CSV upload, exam recovery, sync, results, mo
    const {nodeId}=await call('DOM.querySelector',{nodeId:root.nodeId,selector});
    await call('DOM.setFileInputFiles',{nodeId,files:[resolve(path)]});
   };
-  await click('nav [data-action=upload]');await wait('!!document.querySelector("#csv-file")');
-  await uploadFile('#csv-file','public/image-template.csv');
-  await wait('document.querySelector("#upload-status").textContent.includes("ZIP")');
-  assert.ok(await evaluate('document.querySelector("#paper-form [type=submit]").disabled'));
-  const downloads=resolve(runDirectory,'downloads'),sampleZip=resolve(downloads,'visual-reasoning.zip');
-  mkdirSync(downloads);
+  const downloads=resolve(runDirectory,'downloads');mkdirSync(downloads);
   await call('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloads});
-  await click('a[download][href="/visual-reasoning.zip"]');
-  for(let n=0;n<100&&!existsSync(sampleZip);n++)await sleep(50);
-  const sampleBytes=readFileSync(sampleZip);
-  assert.deepEqual(sampleBytes,readFileSync('public/visual-reasoning.zip'));
-  const uploadZip=resolve(runDirectory,'visual-reasoning.zip');
-  writeFileSync(uploadZip,sampleBytes);
-  await uploadFile('#csv-file',uploadZip);
-  await wait('document.querySelector("#upload-status").textContent.includes("10 valid questions")');
-  const checkEditor=async()=>{
-   assert.equal(await evaluate('document.querySelectorAll("#question-editor details").length'),10);
-   assert.equal(await evaluate('document.querySelectorAll("#question-editor [data-option]").length'),0);
-   await assertImages('#question-editor .editor-option img',40);
+  const checkEditor=async bank=>{
+   const editor=await evaluate(`Array.from(document.querySelectorAll('#question-editor details'),q=>({
+    text:q.querySelector('[data-field=text]').value,
+    opts:Array.from(q.querySelectorAll('.editor-option'),o=>o.querySelector('input')?.value??''),
+    optionImages:Array.from(q.querySelectorAll('.editor-option'),o=>!!o.querySelector('img')),
+    key:Number(q.querySelector('[data-field=key]').value),
+    explanation:q.querySelector('[data-field=explanation]').value
+   }))`);
+   assert.deepEqual(editor,bank.map(q=>({text:q.text,opts:q.opts,
+    optionImages:q.opts.map((_,j)=>!!q.optionImages?.[j]),key:q.key,explanation:q.explanation})));
+   await assertImages('#question-editor img',bank.flatMap(refsOf).length);
   };
-  await checkEditor();
-  await click('[data-action=preview-editor]');await wait('document.querySelector("#preview-dialog").open');
-  assert.equal(await evaluate('document.querySelectorAll("#preview-content article").length'),10);
-  await assertImages('#preview-content .answer-line img',40);
-  await click('#preview-content .answer-line .diagram');await wait('document.querySelector("#diagram-viewer img").naturalWidth>0');await click('#diagram-viewer button');
-  await click('[data-action=close-preview]');await click('#paper-form [type=submit]');
-  await wait('document.querySelector("#paper-list")?.innerText.includes("visual-reasoning")');
-  const visualPaper=[...s.f.papers.values()].find(p=>p.title==='visual-reasoning');
-  const savedFigures=s.f.questions.get(visualPaper.id).map(q=>q.option_images);
-  await click(`[data-action=edit][data-id="${visualPaper.id}"]`);await wait('!!document.querySelector("#question-editor details")');
-  await checkEditor();
-  await evaluate('document.querySelector("#paper-form").elements.description.value="Reopened and saved"');
-  await click('#paper-form [type=submit]');
-  await wait('document.querySelector("#paper-list")?.innerText.includes("Reopened and saved")');
-  assert.deepEqual(s.f.questions.get(visualPaper.id).map(q=>q.option_images),savedFigures);
-  await click(`[data-action=start][data-id="${visualPaper.id}"]`);await wait('document.querySelector("#confirmation").open');await click('#confirmation button[value=confirm]');
-  await wait('!!document.querySelector(".visual-options .option img")');
-  const visual=[...s.f.attempts.values()].find(a=>a.paper_id===visualPaper.id);
-  const correctTile=`.visual-options .option-tile:has([data-action=choose][data-id="${visual.snapshot[0].key}"])`;
-  const correctImage='/api/media/'+visual.snapshot[0].optionImages[visual.snapshot[0].key];
-  assert.equal(await evaluate(`document.querySelector('${correctTile} img').getAttribute('src')`),correctImage);
-  for(const width of [320,412,768,1366]){
-   await call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});
-   assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'));
-   assert.equal(await evaluate('getComputedStyle(document.querySelector(".visual-options")).gridTemplateColumns.split(" ").length'),2);
-   if(width===412||width===1366)await screenshot('visual-exam-'+width);
-  }
-  await click(correctTile+' .diagram-zoom');await wait('document.querySelector("#diagram-viewer img").naturalWidth>0');
-  assert.equal(visual.draft_answers[0].pick,null);await click('#diagram-viewer button');
-  for(const [index,q] of visual.snapshot.entries()){
-   await wait(`document.querySelector(".exam-top b")?.textContent==="QUESTION ${index+1} OF 10"`);
-   await assertImages('.visual-options [data-action=choose] img',4);
-   assert.equal(await evaluate('document.querySelectorAll(".visual-options .option-caption").length'),0);
-   const pick=index===1?(q.key+1)%4:q.key;
-   const image=`[data-action=choose][data-id="${pick}"] img`;
-   assert.equal(await evaluate(`document.querySelector('${image}').getAttribute('src')`),'/api/media/'+q.optionImages[pick]);
-   await click(image);
-   if(index===0){
-    await wait('document.querySelector("#save-state").textContent.includes("Saved to")');
-    await call('Page.reload');await wait('document.body.innerText.includes("Welcome, Alice.")');
-    await click(`[data-action=open-attempt][data-id="${visual.id}"]`);
-    assert.equal(visual.draft_answers[0].pick,pick);
+  const checkPreview=async bank=>{
+   await click('[data-action=preview-editor]');await wait('document.querySelector("#preview-dialog").open');
+   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('#preview-content article'),q=>({
+    text:q.querySelector('h3').textContent.replace(/^\\d+\\. /,''),
+    opts:Array.from(q.querySelectorAll('.answer-line'),o=>o.firstChild.textContent.slice(3).replace(/  ✓ Correct$/,'').trim()),
+    key:Array.from(q.querySelectorAll('.answer-line')).findIndex(o=>o.classList.contains('correct')),
+    explanation:q.querySelector('p').textContent
+   }))`),bank.map(({text,opts,key,explanation})=>({text,opts,key,explanation})));
+   await assertImages('#preview-content img',bank.flatMap(refsOf).length);
+   await click('[data-action=close-preview]');
+  };
+  let practiceZip,practiceBank,protectedImage;
+  for(const {file,answers} of samples){
+   const name=file.replace(/\.(csv|zip)$/,'');
+   await click('nav [data-action=upload]');await wait('!!document.querySelector("#csv-file")');
+   assert.ok(await evaluate('document.querySelector(".upload-help summary").textContent.includes("How to prepare")'));
+   assert.equal(await evaluate('document.querySelectorAll("a[download]").length'),3);
+   if(file==='template.csv'){
+    const invalid=resolve(runDirectory,'invalid.csv');
+    writeFileSync(invalid,'question,A,B,C,D,answer\nQuestion without option C,a,b,,d,A');
+    await uploadFile('#csv-file',invalid);
+    await wait('document.querySelector("#upload-status").textContent.includes("Row 2: Option C is missing")');
+    assert.ok(await evaluate('document.querySelector("#csv-file").getAttribute("aria-invalid")==="true"'));
+    assert.ok(await evaluate('document.querySelector("#paper-form [type=submit]").disabled'));
    }
+   await click(`a[download][href="/${file}"]`);
+   const downloaded=resolve(downloads,file);
+   for(let n=0;n<100&&!existsSync(downloaded);n++)await sleep(50);
+   const bytes=readFileSync(downloaded);
+   assert.deepEqual(bytes,readFileSync('public/'+file));
+   const {bank,media}=await expectedSample(file,bytes);
+   assert.equal(bank.map(q=>'ABCD'[q.key]).join(''),answers);
+   if(file.endsWith('.zip')){
+    const writer=new ZipWriter(new Uint8ArrayWriter(),{useWebWorkers:false});
+    const options=['a','b','c','d'].map(letter=>'images/'+letter+'.png');
+    await writer.add('questions.csv',new TextReader(
+     'question,A,B,C,D,answer,option_a_image,option_b_image,option_c_image,option_d_image\nPick the figure,,,,,B,'+options.join(',')));
+    const refs=bank[15].optionImages;
+    for(const [i,path] of options.entries())await writer.add(path,new Uint8ArrayReader(Buffer.from(media[refs[i===3?0:i]].data,'base64')));
+    const duplicateZip=resolve(runDirectory,'duplicate.zip');
+    writeFileSync(duplicateZip,await writer.close());
+    await uploadFile('#csv-file',duplicateZip);
+    await wait('document.querySelector("#upload-status").textContent.includes("Question 1: Options A and D are identical")');
+   }
+   await uploadFile('#csv-file',downloaded);
+   await wait(`document.querySelector("#upload-status").textContent.includes("${answers.length} valid questions")`);
+   await checkEditor(bank);
+   await checkPreview(bank);
+   if(file==='template.csv'){
+    await evaluate(`{
+     const field=document.querySelector('[data-question="0"][data-option="2"]');
+     field.value='';field.dispatchEvent(new Event('input',{bubbles:true}));
+    }`);
+    await click('#paper-form [type=submit]');
+    await wait('document.querySelector("#paper-error").textContent.includes("Question 1: Option C is missing")');
+    assert.ok(await evaluate('document.querySelector("#question-editor details[aria-invalid=true]").open'));
+    await evaluate(`{
+     const field=document.querySelector('[data-question="0"][data-option="2"]');
+     field.value="Formal";field.dispatchEvent(new Event('input',{bubbles:true}));
+    }`);
+   }
+   await click('#paper-form [type=submit]');
+   await wait(`document.querySelector("#paper-list")?.innerText.includes(${JSON.stringify(name)})`);
+   const saved=[...s.f.papers.values()].find(p=>p.title===name);
+   assert.equal(saved.total_questions,bank.length);
+   for(const [id,asset] of Object.entries(media))assert.deepEqual(s.f.media.get(A+id),
+    {user_id:A,hash:id,mime:asset.type,bytes:'\\x'+Buffer.from(asset.data,'base64').toString('hex')});
+   await call('Page.reload');await wait('document.body?.innerText.includes("Welcome, Alice.")');
+   const reopened=await evaluate(`fetch('/api/papers/${saved.id}').then(response=>response.json())`);
+   assert.deepEqual(reopened.bank,bank);
+   await click('nav [data-action=papers]');
+   await wait(`!!document.querySelector('[data-action=edit][data-id="${saved.id}"]')`);
+   await click(`[data-action=edit][data-id="${saved.id}"]`);await wait('!!document.querySelector("#question-editor details")');
+   await checkEditor(bank);await checkPreview(bank);
+   await evaluate('document.querySelector("#paper-form").elements.description.value="Reopened and saved"');
+   await click('#paper-form [type=submit]');
+   await wait('document.querySelector("#paper-list")?.innerText.includes("Reopened and saved")');
+   for(const wrong of [false,true]){
+    await click(`[data-action=start][data-id="${saved.id}"]`);
+    await wait('document.querySelector("#confirmation").open');
+    await click('#confirmation button[value=confirm]');
+    await wait('!!document.querySelector("#exam-time")');
+    const attempt=[...s.f.attempts.values()].find(a=>a.paper_id===saved.id&&a.status==='in_progress');
+    for(const [index,q] of attempt.snapshot.entries()){
+     await wait(`document.querySelector(".exam-top b")?.textContent==="QUESTION ${index+1} OF ${bank.length}"`);
+     const pick=wrong&&index===0?(q.key+1)%4:q.key;
+     const choice=`[data-action=choose][data-id="${pick}"]`;
+     if(!wrong){
+      assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[data-action=choose]'),button=>[
+       Number(button.dataset.id),button.querySelector('.option-caption')?.textContent??'',
+       button.querySelector('img')?.getAttribute('src')??''
+      ])`),q.order.map(k=>[k,q.opts[k],q.optionImages?.[k]?'/api/media/'+q.optionImages[k]:'']));
+      await assertImages('main .diagram img, main [data-action=choose] img',refsOf(q).length);
+      if(q.optionImages?.every(Boolean)&&q.opts.every(v=>!v)&&!protectedImage){
+       protectedImage='/api/media/'+q.optionImages[q.key];
+       for(const width of [320,412,768,1366]){
+        await call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});
+        assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'));
+        if(width===412||width===1366)await screenshot('mixed-exam-'+width);
+       }
+       await click(choice+' + .diagram-zoom');
+       await wait('document.querySelector("#diagram-viewer img").naturalWidth>0');
+       assert.equal(attempt.draft_answers[index].pick,null);
+       await click('#diagram-viewer button');
+      }
+     }
+     await click(choice+(q.optionImages?.[pick]?' img':''));
+    }
+    await wait('document.querySelector("#review-dialog").open');
+    await click('[data-action=submit]');await wait('document.body.innerText.includes("Examination results")');
+    assert.equal(attempt.total_score,bank.length*3-(wrong?4:0));
+    assert.equal(attempt.correct_answers,bank.length-(wrong?1:0));
+    assert.equal(attempt.incorrect_answers,wrong?1:0);
+    assert.equal(await evaluate('document.querySelectorAll("main .answer-review .answer-line.correct").length'),bank.length);
+    assert.equal(await evaluate('document.querySelectorAll("main .answer-review .answer-line.incorrect").length'),wrong?1:0);
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('main .answer-review'),q=>q.lastElementChild.textContent.replace(/^Explanation: /,''))`),attempt.snapshot.map(q=>q.explanation));
+    await assertImages('main .answer-review img',bank.flatMap(refsOf).length);
+    await wait('document.querySelector("#toasts").textContent.includes("Result saved to your private history")');
+    if(!wrong){
+     await click('nav [data-action=papers]');
+     await wait(`!!document.querySelector('#paper-list [data-action=start][data-id="${saved.id}"]')`);
+    }
+   }
+   if(file.endsWith('.zip')){practiceZip=downloaded;practiceBank=bank}
+   console.log(file+': download, '+bank.length+' saved and reopened, full marks and negative marking verified');
   }
-  await wait('document.querySelector("#review-dialog").open');
-  await assertImages('#review-content .answer-line img',40);
-  await click('[data-action=submit]');await wait('document.body.innerText.includes("Examination results")');
-  assert.equal(visual.correct_answers,9);assert.equal(visual.incorrect_answers,1);assert.equal(visual.total_score,26);
-  await assertImages('.answer-review .answer-line img',40);
-  assert.equal(await evaluate('document.querySelector(".answer-line.correct img").getAttribute("src")'),correctImage);
-  await call('Page.reload');await wait('document.body.innerText.includes("Welcome, Alice.")');await click('nav [data-action=history]');
-  await click(`[data-action=open-attempt][data-id="${visual.id}"]`);await wait('document.querySelector(".answer-line.correct img")?.naturalWidth>0');
-  assert.equal((await s.client('b').send(correctImage)).status,404);assert.equal((await s.client('').send(correctImage)).status,401);
+  assert.equal((await s.client('b').send(protectedImage)).status,404);
+  assert.equal((await s.client('').send(protectedImage)).status,401);
   await call('Page.navigate',{url:s.origin+'/practice'});await wait('document.body.innerText.includes("Exam dashboard")');
-  await evaluate('setup()');await uploadFile('#file',uploadZip);await wait('document.querySelector("#status").textContent.includes("10 questions")');
-  await assertImages('#local-preview .answer-line img',40);
+  await evaluate('setup()');assert.equal(await evaluate('document.querySelectorAll("a[download]").length'),3);
+  await uploadFile('#file',practiceZip);
+  await wait('document.querySelector("#status").textContent.includes("mixed-question-paper.zip · 30 questions")');
+  await assertImages('#local-preview img',practiceBank.flatMap(refsOf).length);
   await click('#save');await wait('document.body.innerText.includes("Exam dashboard")');
   const beforeReload=await evaluate('performance.timeOrigin');
-  await call('Page.reload');await wait(`performance.timeOrigin!==${beforeReload}&&document.body?.innerText.includes("visual-reasoning.zip")`);
+  await call('Page.reload');await wait(`performance.timeOrigin!==${beforeReload}&&document.body?.innerText.includes("mixed-question-paper.zip")`);
   await evaluate('ready();start()');
-  await click('.visual-options .diagram-zoom');await wait('document.querySelector("#diagram-viewer img").naturalWidth>0');await click('#diagram-viewer button');
-  for(let index=0;index<10;index++){
-   await assertImages('.visual-options .option img',4);
+  for(let index=0;index<30;index++){
    const displayed=await evaluate('qs[pos].order.indexOf(qs[pos].key)');
-   await click(`.visual-options .option-tile:nth-child(${displayed+1}) .option img`);
+   const pick=`.option-tile:nth-child(${displayed+1}) .option`;
+   await click(await evaluate('Boolean(qs[pos].optionImages?.[qs[pos].key])')?pick+' img':pick);
   }
   await click('#confirmBox .primary');await wait('document.querySelector("#receipt").textContent.includes("Saved to attempt history")');
-  assert.equal(await evaluate('qs.filter(q=>q.pick===q.key).length'),10);
-  assert.ok(await evaluate('document.querySelector("main h1").textContent.includes("30 / 30")'));
-  await call('Page.reload');await wait('document.body.innerText.includes("Exam dashboard")');
+  assert.ok(await evaluate('document.querySelector("main h1").textContent.includes("90 / 90")'));
   await evaluate('archive(1)');await wait('!!document.querySelector("#records article button")');await click('#records article button');
-  await assertImages('article .diagram img[alt^="Option "]',40);
-  await evaluate(`{
-   const question=paper.bank[0];
-   paper={...paper,count:1,bank:[{...question,opts:['','Caption','Text C','Text D'],
-    optionImages:question.optionImages.map((id,i)=>i<2?id:''),key:1}]};
-   start();
-  }`);
-  await assertImages('.visual-options .option img',2);
-  assert.deepEqual(await evaluate('Array.from(document.querySelectorAll(".visual-options .option-caption"),e=>e.textContent).sort()'),['Caption','Text C','Text D']);
-  await click('.visual-options .option:has(.option-caption):has(img) img');
-  assert.equal(await evaluate('qs[0].pick'),1);
-  await click('#confirmBox .primary');await wait('document.querySelector("#receipt").textContent.includes("Saved to attempt history")');
+  await assertImages('article .diagram img',practiceBank.flatMap(refsOf).length);
   assert.deepEqual(runtimeErrors,[],'Uncaught browser errors: '+runtimeErrors.join('\n'));
  }finally{
   socket?.terminate();process.kill();await sleep(500);await s.close();

@@ -1,3 +1,3 @@
-question,A,B,C,D,answer
-Which word is closest in meaning to concise?,Brief,Vague,Formal,Lengthy,A
-Choose the opposite of scarce.,Rare,Abundant,Costly,Hidden,B
+question,A,B,C,D,answer,explanation
+"Which word best replaces ""concise"" in ""a concise summary""?",Brief,Vague,Formal,Lengthy,A,"Brief means short or expressed in few words, as concise does."
+Choose the opposite of scarce.,Rare,Abundant,Costly,Hidden,B,Scarce means in short supply. Abundant means available in large quantities.
