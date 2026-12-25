@@ -25,18 +25,25 @@ async function sample(){
    if(q.image){assert.ok(ids.has(q.image));q.image=ids.get(q.image)}
    if(q.optionImages)q.optionImages=q.optionImages.map(ref=>{if(!ref)return '';assert.ok(ids.has(ref));return ids.get(ref)});
   }
-  const paper=validatePaper({bank,name:'Mixed paper',count:bank.length,minutes:20,plus:3,minus:1});
+  assert.deepEqual(new Set(Object.keys(media)),new Set(bank.flatMap(q=>[q.image,...q.optionImages].filter(Boolean))));
+  const paper=validatePaper({bank,name:'Visual reasoning',count:bank.length,minutes:20,plus:3,minus:1});
   await validateMedia(media,bank);
   return {...paper,media};
  }finally{await zip.close()}
 }
 
-test('Original ZIP has ten answer keys, explanations and decodable, referenced diagrams',async()=>{
+test('Visual sample has ten questions with four distinct, decodable figure-only answers each',async()=>{
  const {bank}=await sample();
  assert.deepEqual(bank.map(q=>q.key),[2,2,1,3,3,1,2,2,3,2]);
- assert.ok(bank.every(q=>q.explanation&&q.opts.length===4));
+ for(const q of bank){
+  assert.ok(q.explanation);
+  assert.deepEqual(q.opts,['','','','']);
+  assert.equal(q.optionImages.length,4);
+  assert.ok(q.optionImages.every(Boolean));
+  assert.equal(new Set(q.optionImages).size,4);
+ }
  assert.ok(bank.some(q=>!q.text&&q.image&&q.optionImages));
- assert.ok(bank.some(q=>q.text&&!q.image&&!q.optionImages));
+ assert.ok(bank.some(q=>q.text&&!q.image&&q.optionImages));
  const header='question,A,B,C,D,answer,question_image';
  assert.throws(()=>parseCsv(header+',question_image\n,,,,,A,,'));
  assert.throws(()=>parseCsv(header+'\n,a,b,c,d,A,'));
@@ -59,6 +66,9 @@ test('ZIP intake rejects missing references, misplaced files, duplicate CSVs and
  assert.equal((await readUpload(await pack([['questions.csv',valid]]))).bank[0].key,2);
  const repeated='question,A,B,C,D,answer,option_a_image\nChoose,,b,c,d,A,images/q1.png\nChoose,,b,c,d,A,images/q2.png';
  assert.equal(parseCsv(repeated).length,2);
+ const mixed='question,A,B,C,D,answer,option_a_image,option_b_image\nChoose,,Caption,c,d,B,images/a.png,images/b.png';
+ assert.deepEqual(parseCsv(mixed)[0].opts,['','Caption','c','d']);
+ assert.throws(()=>parseCsv(mixed.replace('images/a.png','')),/option A/);
  const legacy=valid+'\nOK,A,a,c,d,B';
  assert.equal((await readUpload(new File([legacy],'legacy.csv'),{browserPractice:true})).bank.length,2);
  const selected=Array.from({length:129},(_,i)=>['images/image'+i+'.png','']);
@@ -91,7 +101,8 @@ test('PostgreSQL migration upgrades existing data, enforces RLS, rolls back fail
   const mediaCount=async()=>(await db.query('select count(*)::int as n from public.exam_media')).rows[0].n;
   const data=await sample();
   await identity(owner);
-  const textPaper={...data,count:1,bank:[data.bank.at(-1)]};delete textPaper.media;
+  const textPaper={name:'Text paper',count:1,minutes:20,plus:3,minus:1,
+   bank:parseCsv('question,A,B,C,D,answer\nHow many days in a week?,Five,Six,Seven,Eight,C')};
   await rpc('fd_save_paper',[legacy,textPaper]);
   const legacyAttempt=randomUUID();await rpc('fd_start_attempt',[legacyAttempt,legacy]);
   await db.exec('reset role');await db.exec(read('supabase/migrations/003_visual_questions.sql'));
@@ -100,6 +111,11 @@ test('PostgreSQL migration upgrades existing data, enforces RLS, rolls back fail
   assert.equal((await rpc('fd_start_attempt',[legacyAttempt,legacy])).snapshot[0].text,textPaper.bank[0].text);
   await rpc('fd_save_paper',[paper,data]);
   const count=Object.keys(data.media).length;
+  assert.equal(await mediaCount(),count);
+  await rpc('fd_save_paper',[paper,{...data,media:undefined,description:'Edited after reopening'}]);
+  const saved=(await db.query('select option_a,option_b,option_c,option_d,option_images from public.questions where paper_id=$1 order by question_order',[paper])).rows;
+  assert.deepEqual(saved.map(q=>[q.option_a,q.option_b,q.option_c,q.option_d]),data.bank.map(q=>q.opts));
+  assert.deepEqual(saved.map(q=>q.option_images),data.bank.map(q=>q.optionImages));
   assert.equal(await mediaCount(),count);
   const invalid={...data,media:{...data.media},bank:data.bank.map(q=>({...q}))};
   invalid.bank[0].image='f'.repeat(64);

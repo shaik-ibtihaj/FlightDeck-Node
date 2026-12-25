@@ -30,7 +30,7 @@ Place exactly one UTF-8 CSV at the archive root and the referenced files directl
 
 The browser checks archive entries and expands them in memory. The upload preview permits inspection before saving. The authenticated API independently verifies the submitted image bytes, type, dimensions and content identifiers, and decodes the images before calling the database. The caps keep the JSON save request below the Vercel function request limit. [Vercel function limits](https://vercel.com/docs/functions/limitations)
 
-In an exam, tap a diagram to enlarge it. Choose its letter or text to record an answer. The timer continues while the diagram is open. Public practice keeps its saved papers and completed attempts in the current browser profile, subject to that browser’s storage quota. Use the signed-in app for cloud storage and resuming an active exam after a refresh.
+In an exam, select an answer by clicking its figure, letter, or text. Use the option’s **Enlarge** button or click the question diagram to zoom in. The timer continues while the diagram is open. Public practice keeps its saved papers and completed attempts in the current browser profile, subject to that browser’s storage quota. Use the signed-in app for cloud storage and resuming an active exam after a refresh.
 
 ## Local verification
 

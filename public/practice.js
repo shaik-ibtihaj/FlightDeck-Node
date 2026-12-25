@@ -73,7 +73,7 @@ function show(i){
  <div class="row examtop"><strong>QUESTION ${i+1} OF ${qs.length}</strong><output id="time"></output></div>
  <progress value="${n}" max="${qs.length}"></progress>
  <h2>${safe(q.text)}</h2>
- ${diagram(q.image,"Question "+(i+1),paper.media)}${examOptions(q,(k,j)=>`<button class="option ${q.pick===k?'chosen':''}" onclick="choose(${k})"><b>${letters[j]}</b> ${safe(q.opts[k]||'Select '+letters[j])}</button>`,paper.media)}
+ ${diagram(q.image,"Question "+(i+1),paper.media)}${examOptions(q,(k,content,figure)=>`<button class="option ${figure?'with-figure':''} ${q.pick===k?'chosen':''}" aria-pressed="${q.pick===k}" onclick="choose(${k})">${content}</button>`,paper.media)}
  <div class="controls"><button onclick="show(pos-1)" ${i?'':'disabled'}>← Previous</button>
  <button onclick="choose(null,true)">Clear answer</button>
  <button class="mark" onclick="markNext()">⚑ ${q.flag?'Remove flag':'Mark for Review & Next'}</button>

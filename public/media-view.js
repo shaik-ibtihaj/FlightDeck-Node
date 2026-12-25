@@ -17,22 +17,31 @@ function source(id,media){
  }
  return urls.get(id);
 }
+function image(id,label,media,loading='lazy'){
+ return '<img loading="'+loading+'" src="'+source(id,media)+'" alt="'+escapeHtml(label)+'">';
+}
 export function diagram(id,label,media){
  if(!imageId(id))return '';
- return '<button class="diagram" type="button" aria-label="Enlarge '+escapeHtml(label)+'"><img loading="lazy" src="'+source(id,media)+'" alt="'+escapeHtml(label)+'"></button>';
+ return '<button class="diagram" type="button" aria-label="Enlarge '+escapeHtml(label)+'">'+image(id,label,media)+'</button>';
 }
 export function examOptions(q,choice,media){
  return '<div class="'+(q.optionImages?.some(Boolean)?'visual-options':'text-options')+'">'+q.order.map((k,j)=>{
-  const label='Option '+'ABCD'[j];
-  return '<div class="option-tile">'+diagram(q.optionImages?.[k],label+' diagram',media)+choice(k,j)+'</div>';
+  const letter='ABCD'[j], label='Option '+letter, id=q.optionImages?.[k];
+  const hasFigure=imageId(id);
+  const content='<b'+(hasFigure?' aria-hidden="true"':'')+'>'+letter+'</b>'+
+   (hasFigure?image(id,label+' figure',media,'eager'):'')+
+   (q.opts[k]?'<span class="option-caption">'+escapeHtml(q.opts[k])+'</span>':'');
+  const zoom=hasFigure?'<button class="diagram-zoom" type="button" aria-label="Enlarge '+label+'">Enlarge</button>':'';
+  return '<div class="option-tile">'+choice(k,content,hasFigure)+zoom+'</div>';
  }).join('')+'</div>';
 }
 export function reviewDiagrams(q,i,media){
  return '<details><summary>Question '+(i+1)+'</summary><p>'+escapeHtml(q.text)+'</p>'+diagram(q.image,'Question '+(i+1),media)+q.order.map((k,j)=>'<div class="answer-line">'+'ABCD'[j]+'. '+escapeHtml(q.opts[k])+diagram(q.optionImages?.[k],'Option '+'ABCD'[j],media)+'</div>').join('')+'</details>';
 }
 document.addEventListener('click',event=>{
- const thumb=event.target.closest('button.diagram');
+ const thumb=event.target.closest('button.diagram, button.diagram-zoom');
  if(!thumb)return;
+ const img=thumb.classList.contains('diagram-zoom')?thumb.closest('.option-tile').querySelector('img'):thumb.querySelector('img');
  let viewer=document.getElementById('diagram-viewer');
  if(!viewer){
   viewer=document.createElement('dialog');viewer.id='diagram-viewer';viewer.setAttribute('aria-label','Enlarged diagram');
@@ -40,6 +49,6 @@ document.addEventListener('click',event=>{
   viewer.addEventListener('close',()=>viewer.querySelector('img').removeAttribute('src'));
   document.body.append(viewer);
  }
- const img=thumb.querySelector('img'),large=viewer.querySelector('img');large.src=img.src;large.alt=img.alt;viewer.showModal();
+ const large=viewer.querySelector('img');large.src=img.src;large.alt=img.alt;viewer.showModal();
 });
 
